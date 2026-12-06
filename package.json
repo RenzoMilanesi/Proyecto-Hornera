@@ -1,6 +1,6 @@
 {
   "name": "hornera",
-  "version": "0.61.3",
+  "version": "0.61.4",
   "description": "HORNERA â€” liquidaciÃ³n mensual a propietarios",
   "private": true,
   "type": "module",
@@ -20,6 +20,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.2.0",
+    "asistente-ia": "github:RenzoMilanesi/asistente-ia#v1.0.2",
     "express": "^5.3.0",
     "node-forge": "^1.4.0",
     "nodemailer": "^10.6.1",

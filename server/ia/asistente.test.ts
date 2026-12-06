@@ -114,13 +114,13 @@ test('asistente: un resultado enorme llega cortado y con el aviso al final', asy
   const [resultado] = pedidos[1].messages[2].content as Anthropic.Beta.BetaToolResultBlockParam[];
   const contenido = resultado.content as string;
   assert.ok(contenido.length < MAX_RESULTADO + 200);
-  assert.ok(contenido.endsWith('caracteres. Pedí menos datos (un depto, un mes, menos columnas).]'), contenido.slice(-150));
+  assert.ok(contenido.endsWith('caracteres. Pedí menos datos (un período más corto, menos columnas).]'), contenido.slice(-150));
   assert.match(contenido, /\n\[Resultado cortado: tenía \d+ caracteres\./);
 });
 
 test('costo: también el de los modelos de respaldo, sin confundir opus-5-5 con opus-5', () => {
   const t = { entrada: 1_000_000, cache: 1_000_000, salida: 1_000_000 };
-  assert.equal(costo('claude-sonnet-5-5', t), 2 + 10 + 0.20);
+  assert.equal(costo('claude-sonnet-5-5', t), 2 + 10 + 0.10); // precios del paquete asistente-ia (2026-12)
   assert.equal(costo('claude-sonnet-5', t), 2 + 10 + 0.20);
   assert.equal(costo('claude-opus-5-5', t), 4 + 20 + 0.20);
   assert.equal(costo('claude-opus-5', t), 5 + 25 + 0.50);

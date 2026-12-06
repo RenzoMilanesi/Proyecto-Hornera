@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { abrirDb } from '../server/db.ts';
 import { crearApp, type AlmacenCredenciales, type GeneradorPdf } from '../server/app.ts';
 import type { AlmacenClaveIa } from '../server/ia/asistente.ts';
+import { almacenClave } from 'asistente-ia';
 import type { Mailer } from '../server/mails.ts';
 import nodemailer from 'nodemailer';
 import type { AlmacenClaves } from '../server/emisores.ts';
@@ -131,24 +132,7 @@ function almacenClaves(): AlmacenClaves {
 }
 
 // API key de Anthropic del asistente (plan 061), cifrada igual que la de Stays: fuera de la base y de los backups.
-function almacenClaveIa(): AlmacenClaveIa {
-  const ruta = join(app.getPath('userData'), 'anthropic.key');
-  return {
-    leer() {
-      if (!existsSync(ruta)) return null;
-      try {
-        return safeStorage.decryptString(readFileSync(ruta));
-      } catch (e) {
-        console.error('No se pudo leer la API key de Anthropic:', e);
-        return null;
-      }
-    },
-    guardar(clave) {
-      if (!safeStorage.isEncryptionAvailable()) throw new Error('Windows no permite cifrar la clave en esta PC.');
-      writeFileSync(ruta, safeStorage.encryptString(clave));
-    },
-  };
-}
+const almacenClaveIa = (): AlmacenClaveIa => almacenClave(join(app.getPath('userData'), 'anthropic.key'), safeStorage);
 
 // Cuenta de Gmail de los mails a propietarios (plan 084): usuario + contraseña de aplicación, cifrados como la key de Anthropic.
 function mailer(): Mailer {
