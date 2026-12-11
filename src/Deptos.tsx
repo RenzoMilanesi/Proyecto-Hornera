@@ -57,7 +57,7 @@ export function Deptos() {
   const [deptos, setDeptos] = useState<Depto[]>();
   const [error, setError] = useState<string>();
   const [texto, setTexto] = useState('');
-  const [estado, setEstado] = useState('todos');
+  const [estado, setEstado] = useState('vigentes'); // los finalizados (inactivos en Stays) se ven eligiéndolos
   const [historial, setHistorial] = useState<Depto>();
   const [editando, setEditando] = useState<Depto>();
   const [ficha, setFicha] = useState<Depto>();
@@ -67,13 +67,14 @@ export function Deptos() {
   const visibles = useMemo(() => {
     const t = texto.trim().toLowerCase();
     return (deptos ?? [])
-      .filter((d) => estado === 'todos' || d.estado === estado)
+      .filter((d) => estado === 'todos' || d.estado === estado || (estado === 'vigentes' && d.estado !== 'finalizado'))
       .filter((d) => !t || [d.codigo, d.nombre, d.direccion, d.propietario].some((c) => c?.toLowerCase().includes(t)))
       .sort((a, b) => rango(a.estado) - rango(b.estado) || a.codigo.localeCompare(b.codigo));
   }, [deptos, texto, estado]);
 
   const cuenta = (e: string) => (deptos ?? []).filter((d) => d.estado === e).length;
   const opciones = [
+    { value: 'vigentes', label: `Vigentes (${(deptos?.length ?? 0) - cuenta('finalizado')})` },
     { value: 'todos', label: `Todos (${deptos?.length ?? 0})` },
     ...Object.entries(estados).filter(([e]) => cuenta(e) > 0).map(([e, s]) => ({ value: e, label: `${s.label} (${cuenta(e)})` })),
   ];

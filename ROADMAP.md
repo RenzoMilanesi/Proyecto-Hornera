@@ -153,6 +153,9 @@ en la LAN (fase 5d), que sigue a testear.
    la liquidación y la factura de cada propietario. v0.61.0: tabla `envio_mail` (esquema 27). v0.61.1: rutas `/api/mails/*` y envío por Gmail (nodemailer).
    v0.61.3: plan 085 (la ventana de la cuenta ya no se reabre sola; mails del Excel separados y validados; letra real de la factura en el adjunto; el límite diario de Gmail corta el lote).
    v0.61.2: botón y ventanas en Transferencias (lote, cuenta de Gmail y texto del mail); guía en `GUIA-PRUEBAS.md` §9 y manual §8.
+8. **Deptos inactivos en Stays** — **A testear** (v0.62.0): al traer el mes, un depto activo o pausado que en Stays no está activo pasa a Finalizado
+   (y vuelve a Activo si se reactiva). Los finalizados no se liquidan en el mes abierto (aviso si tenían plata) y no aparecen en Deptos
+   (filtro "Vigentes"), Propietarios ni en los selectores de depto. Los meses cerrados no cambian.
 
 ## Checklist de prueba (próxima sesión)
 

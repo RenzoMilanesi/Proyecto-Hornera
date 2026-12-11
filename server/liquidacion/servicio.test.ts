@@ -126,3 +126,16 @@ test('avisa si el saldo se arrastra desde un mes que no es el anterior', () => {
   periodo(db, '2026-12', '2026-12-01', '2027-01-01', 'cerrado', 1000);
   assert.ok(!liquidarPeriodo(db, '2027-01').avisos.some((a) => a.startsWith('Se arrastra')));
 });
+
+test('un depto finalizado (inactivo en Stays) no se liquida aunque tenga reservas: queda un aviso', () => {
+  const db = abrirDb(':memory:');
+  periodo(db, '2026-05', '2026-05-01', '2026-06-01', 'abierto', 1000);
+  db.exec(`
+    INSERT INTO propietario(nombre) VALUES ('Propietario Uno');
+    INSERT INTO depto(codigo, nombre, propietario_id, estado) VALUES ('AAA', 'Depto A', 1, 'activo'), ('BBB', 'Depto B', 1, 'finalizado');
+    INSERT INTO reserva(codigo, depto_id, llegada, salida, huespedes, moneda, raw_json, sincronizada_en) VALUES
+      ('R1', 2, '2026-05-10', '2026-05-12', 2, 'ARS', '{}', 'x');`);
+  const l = liquidarPeriodo(db, '2026-05');
+  assert.deepEqual(l.deptos.map((d) => d.codigo), ['AAA']);
+  assert.ok(l.avisos.includes('BBB está finalizado y tiene reservas, movimientos o saldo en 2026-05: no se liquida.'), JSON.stringify(l.avisos));
+});

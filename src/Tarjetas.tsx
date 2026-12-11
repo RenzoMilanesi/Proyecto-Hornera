@@ -179,11 +179,11 @@ function AccionConsumos({ accion, consumos, detalle, alCerrar }: {
     form.resetFields();
     form.setFieldsValue({ importe: t.importe_usd ? null : t.importe_ars / 100, concepto: 'Gastos varios', codigo: 'INT' });
     if (accion === 'cargar') {
-      Promise.all([get<{ codigo: string; nombre: string }[]>('deptos'), get<{ nombre: string }[]>('conceptos')]).then(([ds, cs]) => {
+      Promise.all([get<{ codigo: string; nombre: string; estado: string }[]>('deptos'), get<{ nombre: string }[]>('conceptos')]).then(([ds, cs]) => {
         setCodigos([
           { value: 'INT', label: 'INT · Hornera' },
           ...Object.entries(NOMBRES).map(([c, n]) => ({ value: c, label: `${c} · ${n} (personal)` })),
-          ...ds.map((d) => ({ value: d.codigo, label: `${d.codigo} · ${d.nombre}` })),
+          ...ds.filter((d) => d.estado !== 'finalizado').map((d) => ({ value: d.codigo, label: `${d.codigo} · ${d.nombre}` })),
         ]);
         setConceptos(cs.map((c) => c.nombre));
       }, (e) => setError(String(e)));

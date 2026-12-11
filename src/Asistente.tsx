@@ -210,17 +210,17 @@ function Tarjeta({ p, ocupada, confirmar, descartar, editar }: {
 
 // El formulario de la pantalla con lo propuesto, para corregirlo antes de guardar. Lo guardado queda "con IA".
 function EditorPropuesta({ p, alCerrar }: { p: Propuesta | null; alCerrar: (guardado: boolean) => void }) {
-  const [listas, setListas] = useState<{ deptos: { id: number; codigo: string; nombre: string }[]; cuentas: Cuenta[]; conceptos: string[] }>();
+  const [listas, setListas] = useState<{ deptos: { id: number; codigo: string; nombre: string; estado: string }[]; cuentas: Cuenta[]; conceptos: string[] }>();
   useEffect(() => {
     if (!p) return;
-    Promise.all([get<{ id: number; codigo: string; nombre: string }[]>('deptos'), get<Cuenta[]>('cuentas'), get<{ nombre: string }[]>('conceptos')])
+    Promise.all([get<{ id: number; codigo: string; nombre: string; estado: string }[]>('deptos'), get<Cuenta[]>('cuentas'), get<{ nombre: string }[]>('conceptos')])
       .then(([deptos, cuentas, conceptos]) => setListas({ deptos, cuentas, conceptos: conceptos.map((c) => c.nombre) }), () => alCerrar(false));
   }, [p]);
   if (!p || !listas) return null;
   const a = p.args;
   if (p.tipo === 'movimiento') {
     return <FormMovimiento abierto mes={a.mes} editando={p.accion === 'edicion' ? (a as any) : undefined} inicial={p.accion === 'alta' ? a : undefined}
-      deptos={listas.deptos.map((d) => d.codigo)} cuentas={listas.cuentas} conceptos={listas.conceptos} alCerrar={alCerrar} />;
+      deptos={listas.deptos.filter((d) => d.estado !== 'finalizado').map((d) => d.codigo)} cuentas={listas.cuentas} conceptos={listas.conceptos} alCerrar={alCerrar} />;
   }
   if (p.tipo === 'gasto_personal') {
     return <FormGastoAjeno abierto mes={String(a.fecha).slice(0, 7)} editando={p.accion === 'edicion' ? (a as any) : undefined}

@@ -208,7 +208,7 @@ export function Movimientos() {
       setMes((ps.find((p) => p.estado === 'abierto') ?? ps[0])?.mes);
       if (!ps.length) setError('No hay meses cargados: importá el Excel de un mes (Herramientas) o traelo de Stays.');
     }, (e) => setError(String(e)));
-    get<{ codigo: string }[]>('deptos').then((ds) => setDeptos(ds.map((d) => d.codigo)), (e) => setError(String(e)));
+    get<{ codigo: string; estado: string }[]>('deptos').then((ds) => setDeptos(ds.filter((d) => d.estado !== 'finalizado').map((d) => d.codigo)), (e) => setError(String(e)));
   }, []);
   useEffect(() => {
     get<Cuenta[]>('cuentas').then(setCuentas);

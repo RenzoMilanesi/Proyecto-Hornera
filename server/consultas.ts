@@ -5,7 +5,7 @@ import { liquidacionGuardada, liquidarPeriodo } from './liquidacion/servicio.ts'
 
 export const listarPropietarios = (db: DatabaseSync) => db.prepare(`
   SELECT p.id, p.nombre, p.moneda_liquidacion, p.cbu IS NOT NULL AS tiene_cbu,
-         (SELECT group_concat(codigo, ', ') FROM depto WHERE propietario_id = p.id) AS deptos
+         (SELECT group_concat(codigo, ', ') FROM depto WHERE propietario_id = p.id AND estado <> 'finalizado') AS deptos
   FROM propietario p WHERE p.activo = 1 ORDER BY p.nombre`).all();
 
 export const listarDeptos = (db: DatabaseSync) => db.prepare(`

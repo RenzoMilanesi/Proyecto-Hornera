@@ -116,6 +116,12 @@ export function liquidarPeriodo(db: DatabaseSync, mes: string): LiquidacionPerio
     const iniciales = movimientos.filter((m) => m.tipo === 'saldo_inicial');
     const saldoAnterior = iniciales.length ? iniciales.reduce(sumar, CERO) : (saldos.get(d.id) ?? CERO);
     const conMovimiento = movimientos.length > 0 || saldoAnterior.ars !== 0 || saldoAnterior.usd !== 0;
+    // Finalizado (o inactivo en Stays, ver stays/sync.ts): oculto siempre, aunque tenga plata; se avisa.
+    // Los meses cerrados no pasan por acá (liquidacionGuardada): su historia no cambia.
+    if (d.estado === 'finalizado') {
+      if (reservas.length || conMovimiento) avisos.push(`${d.codigo} está finalizado y tiene reservas, movimientos o saldo en ${mes}: no se liquida.`);
+      continue;
+    }
     if (d.estado !== 'activo' && reservas.length === 0 && !conMovimiento) continue;
 
     // Comisiones: fee del channel manager (deptos activos o con reservas) + las cargadas a mano en
