@@ -238,7 +238,7 @@ export function Movimientos() {
     { title: 'Depto', dataIndex: 'depto', filtrar: true, etiqueta: (v) => (v ?? 'INT') as string, render: (v: string | null) => v ?? <Typography.Text type="secondary">INT</Typography.Text> },
     { title: 'Tipo', dataIndex: 'tipo', filtrar: true, etiqueta: (v) => TIPOS[v as string] ?? String(v), render: (v: string) => <Tag color={COLOR_TIPO[v]}>{TIPOS[v] ?? v}</Tag> },
     { title: 'Concepto', dataIndex: 'concepto', filtrar: true },
-    { title: 'Detalle', dataIndex: 'detalle', ellipsis: true, render: (v: string | null, m) => <>{m.adjunto_id ? <Typography.Link onClick={() => verComprobante(m.adjunto_id!)} title="Ver el comprobante"><PaperClipOutlined /> </Typography.Link> : null}{v}</> },
+    { title: 'Detalle', dataIndex: 'detalle', filtrar: true, ellipsis: true, render: (v: string | null, m) => <>{m.adjunto_id ? <Typography.Link onClick={() => verComprobante(m.adjunto_id!)} title="Ver el comprobante"><PaperClipOutlined /> </Typography.Link> : null}{v}</> },
     { title: 'ARS', dataIndex: 'importe_ars', ...derecha, render: (v: number) => importe(v) },
     { title: 'USD', dataIndex: 'importe_usd', ...derecha, render: (v: number) => importe(v, 'USD') },
     { title: 'Cuenta', dataIndex: 'cuenta', filtrar: true },
