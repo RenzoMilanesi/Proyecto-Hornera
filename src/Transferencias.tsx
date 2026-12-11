@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Button, Card, Checkbox, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Switch, Table, Tag, Typography } from 'antd';
 import { mesVisto } from './Asistente.tsx';
 import type { TableColumnsType } from 'antd';
+import { excel, type Columna } from './columnas.ts';
 import type { FacturaDePago, FacturaExterna, Transferencia } from '../server/liquidacion/pagos.ts';
 import type { FacturaExterna as Externa } from '../server/misComprobantes.ts';
 import type { LoteAFacturar } from '../server/facturacion.ts';
@@ -597,14 +598,14 @@ export function Transferencias() {
     URL.revokeObjectURL(enlace.href);
   };
 
-  const columnas: TableColumnsType<Transferencia> = [
-    { title: 'Depto', dataIndex: 'codigo', width: 70, render: (v: string) => <b>{v}</b> },
-    { title: 'Propietario', dataIndex: 'propietario', ellipsis: true },
+  const columnas: Columna<Transferencia>[] = [
+    { title: 'Depto', dataIndex: 'codigo', width: 70, filtrar: true, render: (v: string) => <b>{v}</b> },
+    { title: 'Propietario', dataIndex: 'propietario', ellipsis: true, filtrar: true },
     { title: 'CBU/CVU', key: 'cbu', render: (_: unknown, t) => (t.esHornera ? <Tag>Nosotros</Tag> : t.cbu ?? <Tag color="orange">no informado</Tag>) },
-    { title: 'Saldo', key: 'saldo', ...derecha, render: (_: unknown, t) => <Typography.Text type={t.saldo < 0 ? 'danger' : undefined}>{pesos(t.saldo, t.moneda)}</Typography.Text> },
-    { title: 'Pagado', key: 'pagado', ...derecha, render: (_: unknown, t) => (t.pagado ? pesos(t.pagado, t.moneda) : '') },
+    { title: 'Saldo', dataIndex: 'saldo', ...derecha, render: (_: unknown, t) => <Typography.Text type={t.saldo < 0 ? 'danger' : undefined}>{pesos(t.saldo, t.moneda)}</Typography.Text> },
+    { title: 'Pagado', dataIndex: 'pagado', ...derecha, render: (_: unknown, t) => (t.pagado ? pesos(t.pagado, t.moneda) : '') },
     {
-      title: 'Pendiente', key: 'pendiente', ...derecha,
+      title: 'Pendiente', dataIndex: 'pendiente', ...derecha,
       render: (_: unknown, t) => (t.saldadoFuera ? <TagSaldado s={t.saldadoFuera} />
         : t.saldo < 0 ? <Tag color="red">debe</Tag> : t.pendiente === 0 ? <Tag color="green">pagado</Tag>
         : t.arrastradoA ? <Tag title="El saldo quedó como saldo anterior del mes siguiente, ya cerrado">pasó a {t.arrastradoA}</Tag> : <b>{pesos(t.pendiente, t.moneda)}</b>),
@@ -634,7 +635,7 @@ export function Transferencias() {
       {!periodos.length && !error && <Alert type="info" showIcon title="No hay meses cerrados: las transferencias salen al cerrar el mes en Liquidación." />}
       {error && <Alert type="error" showIcon closable title={error} onClose={() => setError(undefined)} />}
       <Table<Transferencia> rowKey="liquidacionId" size="small" pagination={false} sticky scroll={{ x: 'max-content' }} loading={!!mes && !filas}
-        dataSource={soloPendientes ? aPagar : filas} columns={columnas}
+        dataSource={soloPendientes ? aPagar : filas} columns={excel(columnas, filas)}
         expandable={{
           rowExpandable: (t) => t.pagos.length > 0,
           expandedRowRender: (t) => (

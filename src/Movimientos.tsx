@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Alert, AutoComplete, Button, Card, Form, Input, InputNumber, Modal, Popconfirm, Radio, Select, Space, Switch, Table, Tag, Typography } from 'antd';
 import { PaperClipOutlined } from '@ant-design/icons';
 import { mesVisto } from './Asistente.tsx';
-import type { TableColumnsType } from 'antd';
+import { excel, type Columna } from './columnas.ts';
 import { entradaPlata, enviar, fechaPorDefecto, get, pesos, simbolo, subirComprobante, useUnaVez, verComprobante } from './api.ts';
 
 interface Periodo { mes: string; estado: string }
@@ -194,7 +194,6 @@ export function Movimientos() {
   const [deptos, setDeptos] = useState<string[]>([]);
   const [cuentas, setCuentas] = useState<Cuenta[]>([]);
   const [conceptos, setConceptos] = useState<string[]>([]);
-  const [filtroDepto, setFiltroDepto] = useState<string>();
   const [verAnulados, setVerAnulados] = useState(false);
   const [texto, setTexto] = useState('');
   const [form, setForm] = useState<{ editando?: Movimiento } | null>(null);
@@ -221,10 +220,8 @@ export function Movimientos() {
     const t = texto.trim().toLowerCase();
     return (movimientos ?? []).filter((m) =>
       (verAnulados || m.estado === 'vigente')
-      && (!filtroDepto || (filtroDepto === EMPRESA ? m.depto === null : m.depto === filtroDepto))
       && (!t || [m.concepto, m.detalle, m.cuenta].some((c) => c?.toLowerCase().includes(t))));
-  }, [movimientos, verAnulados, filtroDepto, texto]);
-  const total = visibles.filter((m) => m.estado === 'vigente').reduce((s, m) => ({ ars: s.ars + m.importe_ars, usd: s.usd + m.importe_usd }), { ars: 0, usd: 0 });
+  }, [movimientos, verAnulados, texto]);
 
   const anular = async (m: Movimiento) => {
     try {
@@ -236,15 +233,15 @@ export function Movimientos() {
   };
   const alCerrar = (guardado: boolean) => { setForm(null); setTransferencia(false); if (guardado) setVersion((v) => v + 1); };
 
-  const columnas: TableColumnsType<Movimiento> = [
+  const columnas: Columna<Movimiento>[] = [
     { title: 'Fecha', dataIndex: 'fecha', ...derecha, align: 'left' },
-    { title: 'Depto', dataIndex: 'depto', render: (v: string | null) => v ?? <Typography.Text type="secondary">INT</Typography.Text> },
-    { title: 'Tipo', dataIndex: 'tipo', render: (v: string) => <Tag color={COLOR_TIPO[v]}>{TIPOS[v] ?? v}</Tag> },
-    { title: 'Concepto', dataIndex: 'concepto' },
+    { title: 'Depto', dataIndex: 'depto', filtrar: true, etiqueta: (v) => (v ?? 'INT') as string, render: (v: string | null) => v ?? <Typography.Text type="secondary">INT</Typography.Text> },
+    { title: 'Tipo', dataIndex: 'tipo', filtrar: true, etiqueta: (v) => TIPOS[v as string] ?? String(v), render: (v: string) => <Tag color={COLOR_TIPO[v]}>{TIPOS[v] ?? v}</Tag> },
+    { title: 'Concepto', dataIndex: 'concepto', filtrar: true },
     { title: 'Detalle', dataIndex: 'detalle', ellipsis: true, render: (v: string | null, m) => <>{m.adjunto_id ? <Typography.Link onClick={() => verComprobante(m.adjunto_id!)} title="Ver el comprobante"><PaperClipOutlined /> </Typography.Link> : null}{v}</> },
     { title: 'ARS', dataIndex: 'importe_ars', ...derecha, render: (v: number) => importe(v) },
     { title: 'USD', dataIndex: 'importe_usd', ...derecha, render: (v: number) => importe(v, 'USD') },
-    { title: 'Cuenta', dataIndex: 'cuenta' },
+    { title: 'Cuenta', dataIndex: 'cuenta', filtrar: true },
     {
       title: '', key: 'acciones', ...derecha,
       render: (_: unknown, m) => m.estado !== 'vigente' ? <Tag>anulado</Tag> : abierto && (
@@ -265,8 +262,6 @@ export function Movimientos() {
         <Space wrap size="large">
           <Select style={{ width: 160 }} value={mes} onChange={setMes}
             options={periodos.map((p) => ({ value: p.mes, label: `${p.mes} · ${p.estado}` }))} />
-          <Select style={{ width: 180 }} allowClear placeholder="Todos los deptos" value={filtroDepto} onChange={setFiltroDepto}
-            options={[{ value: EMPRESA, label: 'Empresa (INT)' }, ...deptos.map((d) => ({ value: d, label: d }))]} />
           <Input.Search allowClear placeholder="Buscar concepto, detalle o cuenta" style={{ width: 260 }} value={texto} onChange={(e) => setTexto(e.target.value)} />
           <Space><Switch size="small" checked={verAnulados} onChange={setVerAnulados} /> Ver anulados</Space>
           <Button type="primary" disabled={!abierto} onClick={() => setForm({})}>Nuevo movimiento</Button>
@@ -276,16 +271,19 @@ export function Movimientos() {
       {!abierto && mes && <Alert type="info" showIcon title={`El período ${mes} está cerrado: solo lectura.`} />}
       {error && <Alert type="error" showIcon closable title={error} onClose={() => setError(undefined)} />}
       <Table<Movimiento> rowKey="id" size="small" pagination={false} sticky scroll={{ x: 'max-content' }} loading={!!mes && !movimientos && !error}
-        dataSource={visibles} columns={columnas}
+        dataSource={visibles} columns={excel(columnas, movimientos)}
         rowClassName={(m) => (m.estado === 'vigente' ? '' : 'ant-typography-secondary')}
-        summary={() => visibles.length ? (
-          <Table.Summary.Row>
-            <Table.Summary.Cell index={0} colSpan={5}><b>Total ({visibles.filter((m) => m.estado === 'vigente').length} movimientos)</b></Table.Summary.Cell>
-            <Table.Summary.Cell index={5} align="right"><b>{pesos(total.ars)}</b></Table.Summary.Cell>
-            <Table.Summary.Cell index={6} align="right"><b>{pesos(total.usd, 'USD')}</b></Table.Summary.Cell>
-            <Table.Summary.Cell index={7} colSpan={2} />
-          </Table.Summary.Row>
-        ) : null} />
+        summary={(filtradas) => {
+          const vigentes = filtradas.filter((m) => m.estado === 'vigente');
+          return filtradas.length ? (
+            <Table.Summary.Row>
+              <Table.Summary.Cell index={0} colSpan={5}><b>Total ({vigentes.length} movimientos)</b></Table.Summary.Cell>
+              <Table.Summary.Cell index={5} align="right"><b>{pesos(vigentes.reduce((s, m) => s + m.importe_ars, 0))}</b></Table.Summary.Cell>
+              <Table.Summary.Cell index={6} align="right"><b>{pesos(vigentes.reduce((s, m) => s + m.importe_usd, 0), 'USD')}</b></Table.Summary.Cell>
+              <Table.Summary.Cell index={7} colSpan={2} />
+            </Table.Summary.Row>
+          ) : null;
+        }} />
       {mes && <FormMovimiento abierto={!!form} mes={mes} editando={form?.editando} deptos={deptos} cuentas={cuentas} conceptos={conceptos} alCerrar={alCerrar} />}
       {mes && <FormTransferencia abierto={transferencia} mes={mes} cuentas={cuentas} alCerrar={alCerrar} />}
     </Space>

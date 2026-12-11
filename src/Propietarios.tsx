@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Col, Drawer, Form, Input, InputNumber, Modal, Radio, Row, Segmented, Select, Space, Table, Tag, Typography } from 'antd';
 import { enviar, get, useUnaVez } from './api.ts';
 import { Historial } from './Historial.tsx';
+import { excel } from './columnas.ts';
 
 interface Propietario { id: number; nombre: string; moneda_liquidacion: string; tiene_cbu: number; deptos: string | null }
 interface Fiscal {
@@ -194,10 +195,10 @@ export function Propietarios() {
         ]} />
         <Typography.Text type="secondary">{visibles.length} {visibles.length === 1 ? 'propietario' : 'propietarios'}</Typography.Text>
       </Space>
-      <Table<Propietario> rowKey="id" size="small" pagination={false} sticky scroll={{ x: 'max-content' }} loading={!filas} dataSource={visibles} columns={[
-        { title: 'Nombre', dataIndex: 'nombre', sorter: (a, b) => a.nombre.localeCompare(b.nombre), defaultSortOrder: 'ascend' },
+      <Table<Propietario> rowKey="id" size="small" pagination={false} sticky scroll={{ x: 'max-content' }} loading={!filas} dataSource={visibles} columns={excel([
+        { title: 'Nombre', dataIndex: 'nombre', defaultSortOrder: 'ascend' },
         { title: 'Deptos', dataIndex: 'deptos', render: (v: string | null) => v?.split(',').map((d) => <Tag key={d}>{d.trim()}</Tag>) },
-        { title: 'Liquida en', dataIndex: 'moneda_liquidacion', width: 110, render: (v: string) => <Tag color={v === 'USD' ? 'green' : 'default'}>{v}</Tag> },
+        { title: 'Liquida en', dataIndex: 'moneda_liquidacion', width: 110, filtrar: true, render: (v: string) => <Tag color={v === 'USD' ? 'green' : 'default'}>{v}</Tag> },
         { title: 'CBU', dataIndex: 'tiene_cbu', width: 90, render: (v: number) => (v ? 'Cargado' : <Tag color="orange">Falta</Tag>) },
         { title: '', key: 'acciones', width: 280, render: (_: unknown, p) => (
           <Space>
@@ -206,7 +207,7 @@ export function Propietarios() {
             <Button size="small" onClick={() => setHistorial(p)}>Historial</Button>
           </Space>
         ) },
-      ]} />
+      ], filas)} />
       <FormFiscal p={fiscal} alCerrar={() => setFiscal(undefined)} />
       <FormDatos p={pago} alCerrar={(guardado) => { setPago(undefined); if (guardado) setVersion((v) => v + 1); }} />
       <Drawer open={!!historial} onClose={() => setHistorial(undefined)} size={900} destroyOnHidden

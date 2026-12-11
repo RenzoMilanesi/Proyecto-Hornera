@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, Button, Card, Checkbox, Descriptions, Form, Input, Space, Switch, Table, Tag, Typography } from 'antd';
 import { mesVisto } from './Asistente.tsx';
-import type { TableColumnsType } from 'antd';
+import { excel, type Columna } from './columnas.ts';
 import { enviar, get, pesos } from './api.ts';
 import { AjustesReserva, type ReservaAjustable } from './AjustesReserva.tsx';
 
@@ -48,13 +48,13 @@ export function ComisionMedio({ r }: { r: { comision_medio_ars: number; comision
 
 const enUnaLinea = { onCell: () => ({ style: { whiteSpace: 'nowrap' as const } }) };
 
-const columnas = (alEditar: (r: Reserva) => void): TableColumnsType<Reserva> => [
-  { title: 'Depto', dataIndex: 'depto', width: 80, render: (v: string) => <b>{v}</b>, sorter: (a, b) => a.depto.localeCompare(b.depto) },
+const columnas = (alEditar: (r: Reserva) => void): Columna<Reserva>[] => [
+  { title: 'Depto', dataIndex: 'depto', width: 80, filtrar: true, render: (v: string) => <b>{v}</b> },
   { title: 'Reserva', dataIndex: 'codigo', width: 90 },
   { title: 'Llegada', dataIndex: 'llegada', ...enUnaLinea, render: (v: string, r) => `${v} ${r.hora_llegada ?? ''}` },
   { title: 'Salida', dataIndex: 'salida', ...enUnaLinea, render: (v: string, r) => `${v} ${r.hora_salida ?? ''}` },
   { title: 'Huésp.', dataIndex: 'huespedes', width: 70, align: 'right' },
-  { title: 'Plataforma', dataIndex: 'plataforma', render: (v: string | null) => v ?? <Tag color="orange">sin plataforma</Tag> },
+  { title: 'Plataforma', dataIndex: 'plataforma', filtrar: true, render: (v: string | null) => v ?? <Tag color="orange">sin plataforma</Tag> },
   { title: 'Cobrado ARS', dataIndex: 'cobrado_ars', align: 'right', ...enUnaLinea, render: (v: number) => (v ? pesos(v) : '') },
   { title: 'Cobrado USD', dataIndex: 'cobrado_usd', align: 'right', ...enUnaLinea, render: (v: number) => (v ? pesos(v, 'USD') : '') },
   // Lo que se llevó Mercado Pago, PayPal o el Link: ya está descontado de lo cobrado.
@@ -193,7 +193,7 @@ export function Stays() {
           <Space><Switch size="small" checked={verCanceladas} onChange={setVerCanceladas} /> Ver canceladas</Space>
         </Space>
       }>
-        <Table<Reserva> rowKey="id" size="small" pagination={false} sticky scroll={{ x: "max-content" }} loading={!reservas} dataSource={visibles} columns={columnas(setEditando)}
+        <Table<Reserva> rowKey="id" size="small" pagination={false} sticky scroll={{ x: "max-content" }} loading={!reservas} dataSource={visibles} columns={excel(columnas(setEditando), reservas)}
           onRow={(r) => (r.cancelada ? { style: { opacity: 0.5 } } : {})}
           expandable={{ rowExpandable: (r) => !!r.desglose_json, expandedRowRender: (r) => <Desglose json={r.desglose_json!} /> }} />
         <AjustesReserva reserva={editando} alCerrar={(guardado) => { setEditando(undefined); if (guardado) setVersion((v) => v + 1); }} />

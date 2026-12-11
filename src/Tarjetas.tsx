@@ -3,7 +3,7 @@
 // Los que faltan se cargan desde acá ya vinculados, así no se cuentan dos veces.
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, AutoComplete, Button, Card, Col, Form, Input, InputNumber, Modal, Row, Select, Space, Statistic, Switch, Table, Tag, Typography, Upload } from 'antd';
-import type { TableColumnsType } from 'antd';
+import { excel, type Columna } from './columnas.ts';
 import { entradaPlata, enviar, fecha, get, pesos, subirArchivo, useUnaVez } from './api.ts';
 import { NOMBRES } from './GastosAjenos.tsx';
 
@@ -84,14 +84,14 @@ export function Tarjetas() {
   const seleccion = consumos.filter((c) => elegidos.includes(c.id));
   const total = (estado?: Consumo['estado']) => suma(consumos.filter((c) => !estado || c.estado === estado));
 
-  const columnas: TableColumnsType<Consumo> = [
+  const columnas: Columna<Consumo>[] = [
     { title: 'Fecha', dataIndex: 'fecha', render: fecha, ...derecha, align: 'left' },
     { title: 'Estado', dataIndex: 'estado', render: (e: Consumo['estado']) => <Tag color={ESTADOS[e].color}>{ESTADOS[e].texto}</Tag> },
     { title: 'Consumo', dataIndex: 'detalle', render: (d: string, c) => <>{d}{c.cuota && <Typography.Text type="secondary"> · cuota {c.cuota}</Typography.Text>}</> },
-    { title: 'Importe', key: 'importe', ...derecha, render: (_: unknown, c) => importe(c) },
-    { title: 'Tarjeta de', dataIndex: 'titular', render: (t: string | null) => t ?? <Typography.Text type="secondary">—</Typography.Text> },
+    { title: 'Importe', key: 'importe', ...derecha, sorter: (a, b) => a.importe_ars - b.importe_ars || a.importe_usd - b.importe_usd, render: (_: unknown, c) => importe(c) },
+    { title: 'Tarjeta de', dataIndex: 'titular', filtrar: true, render: (t: string | null) => t ?? <Typography.Text type="secondary">—</Typography.Text> },
     {
-      title: 'Va en', key: 'destino', ellipsis: true,
+      title: 'Va en', key: 'destino', ellipsis: true, filtrar: (c) => (c.estado === 'ignorado' ? c.ignorado : c.destino),
       render: (_: unknown, c) => c.estado === 'ignorado' ? <Typography.Text type="secondary">{c.ignorado}</Typography.Text>
         : c.destino && <>{c.destino} · {pesos(c.destino_importe ?? 0)}</>,
     },
@@ -152,8 +152,9 @@ export function Tarjetas() {
       )}
       {id && (
         <Table<Consumo> rowKey="id" size="small" pagination={false} sticky scroll={{ x: 'max-content' }} loading={!detalle && !error}
-          dataSource={visibles} columns={columnas}
-          rowSelection={{ selectedRowKeys: elegidos, onChange: (ks) => setElegidos(ks as number[]) }} />
+          dataSource={visibles} columns={excel(columnas, consumos)}
+          rowSelection={{ selectedRowKeys: elegidos, onChange: (ks) => setElegidos(ks as number[]) }}
+          onChange={(_p, _f, _s, { action }) => action === 'filter' && setElegidos([])} /* como el buscador: lo elegido que el filtro esconde no queda elegido */ />
       )}
       {detalle && (
         <AccionConsumos accion={accion} consumos={seleccion} detalle={detalle}

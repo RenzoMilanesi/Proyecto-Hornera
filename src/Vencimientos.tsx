@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Input, Segmented, Space, Table, Tag, Typography } from 'antd';
 import { mesVisto } from './Asistente.tsx';
 import { get } from './api.ts';
+import { excel } from './columnas.ts';
 
 interface Vencimiento { servicio_id: number; codigo: string; depto: string; concepto: string; cuenta: string | null; vence: string; estado: 'pagado' | 'pendiente' | 'vencido' }
 
@@ -30,13 +31,13 @@ export function Vencimientos() {
         <Typography.Text type="secondary">Se cargan en Deptos → Ficha. Se dan por pagados al cargar el gasto en Movimientos.</Typography.Text>
       </Space>
       <Table<Vencimiento> rowKey="servicio_id" size="small" pagination={false} sticky scroll={{ x: 'max-content' }} loading={!filas} dataSource={ver === 'faltan' ? faltan : filas}
-        locale={{ emptyText: ver === 'faltan' ? 'No falta pagar nada este mes.' : 'No vence nada este mes.' }} columns={[
+        locale={{ emptyText: ver === 'faltan' ? 'No falta pagar nada este mes.' : 'No vence nada este mes.' }} columns={excel([
           { title: 'Vence', dataIndex: 'vence', width: 110, render: (v: string) => v.split('-').reverse().join('/') },
-          { title: 'Depto', dataIndex: 'codigo', width: 220, render: (v: string, f) => <><b>{v}</b> · {f.depto}</> },
-          { title: 'Concepto', dataIndex: 'concepto' },
+          { title: 'Depto', dataIndex: 'codigo', width: 220, filtrar: (f) => `${f.codigo} · ${f.depto}`, render: (v: string, f) => <><b>{v}</b> · {f.depto}</> },
+          { title: 'Concepto', dataIndex: 'concepto', filtrar: true },
           { title: 'N° de cuenta', dataIndex: 'cuenta', render: (v: string | null) => v && <Typography.Text copyable>{v}</Typography.Text> },
           { title: 'Estado', dataIndex: 'estado', width: 120, render: (v: Vencimiento['estado']) => <Tag color={ESTADOS[v].color}>{ESTADOS[v].label}</Tag> },
-        ]} />
+        ], filas)} />
     </Space>
   );
 }

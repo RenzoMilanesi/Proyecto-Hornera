@@ -2,7 +2,7 @@
 // Muestra qué salió de Hornera, qué se hizo por fuera y a quién, para no facturar dos veces.
 import { useEffect, useState } from 'react';
 import { Alert, Button, Form, Input, Modal, Popconfirm, Select, Space, Table, Tag, Typography, Upload } from 'antd';
-import type { TableColumnsType } from 'antd';
+import { excel, type Columna } from './columnas.ts';
 import type { FilaMisComprobantes } from '../server/misComprobantes.ts';
 import { enviar, get, pesos, red } from './api.ts';
 
@@ -17,6 +17,9 @@ const ESTADOS = {
   sin_vincular: <Tag color="orange" title="Factura a un propietario hecha por fuera de Hornera: vinculala desde el pago, en Facturar">propietario, sin vincular</Tag>,
   propietario: <Tag>propietario</Tag>,
   ajena: <Tag title="El receptor no es un propietario cargado">otro receptor</Tag>,
+};
+const NOMBRE_ESTADO: Record<string, string> = {
+  sin_vincular: 'Propietario, sin vincular', vinculada: 'Vinculadas a un pago', hornera: 'Emitidas desde Hornera', propietario: 'NC o ND a propietarios', ajena: 'Otros receptores',
 };
 
 function FormImportar({ abierto, alCerrar }: { abierto: boolean; alCerrar: (cambio: boolean) => void }) {
@@ -71,7 +74,6 @@ function FormImportar({ abierto, alCerrar }: { abierto: boolean; alCerrar: (camb
 export function EnArca({ mes }: { mes: string }) {
   const [lista, setLista] = useState<Lista>();
   const [importando, setImportando] = useState(false);
-  const [estado, setEstado] = useState<FilaMisComprobantes['estado'] | 'vinculada'>();
   const [texto, setTexto] = useState('');
   const [error, setError] = useState<string>();
   const [version, setVersion] = useState(0);
@@ -90,27 +92,26 @@ export function EnArca({ mes }: { mes: string }) {
   };
 
   const t = texto.trim().toLowerCase();
-  const visibles = (lista?.filas ?? []).filter((f) => (!estado || f.estado === estado)
-    && (!t || [f.receptor, f.propietario, f.doc_nro, numeroCbte(f.punto_venta, f.numero)].some((x) => x?.toLowerCase().includes(t))));
+  const visibles = (lista?.filas ?? []).filter((f) => !t || [f.receptor, f.propietario, f.doc_nro, numeroCbte(f.punto_venta, f.numero)].some((x) => x?.toLowerCase().includes(t)));
   const sinVincular = (lista?.filas ?? []).filter((f) => f.estado === 'sin_vincular').length;
 
-  const columnas: TableColumnsType<FilaMisComprobantes> = [
+  const columnas: Columna<FilaMisComprobantes>[] = [
     { title: 'Fecha', dataIndex: 'fecha', width: 100 },
     {
-      title: 'Comprobante', key: 'cbte', render: (_: unknown, f) => (
+      title: 'Comprobante', key: 'cbte', filtrar: (f) => TIPOS[f.cbte_tipo] ?? `Tipo ${f.cbte_tipo}`, render: (_: unknown, f) => (
         <span style={{ whiteSpace: 'nowrap' }}>{TIPOS[f.cbte_tipo] ?? `Tipo ${f.cbte_tipo}`} <b>{numeroCbte(f.punto_venta, f.numero)}</b>
           {f.numero_hasta !== f.numero && <> a {f.numero_hasta}</>}</span>
       ),
     },
-    { title: 'Emisor', dataIndex: 'emisor' },
+    { title: 'Emisor', dataIndex: 'emisor', filtrar: true },
     {
-      title: 'Receptor', key: 'receptor', ellipsis: true, render: (_: unknown, f) => (
+      title: 'Receptor', key: 'receptor', ellipsis: true, filtrar: (f) => f.propietario ?? f.receptor, render: (_: unknown, f) => (
         <>{f.propietario ? <b>{f.propietario}</b> : f.receptor}<br /><Typography.Text type="secondary">{f.receptor} · {f.doc_nro}</Typography.Text></>
       ),
     },
     { title: 'Importe', dataIndex: 'importe', ...derecha, render: (v: number, f) => ([3, 8, 13].includes(f.cbte_tipo) ? `− ${pesos(v)}` : pesos(v)) },
     {
-      title: 'En Hornera', key: 'estado', render: (_: unknown, f) => (f.pago
+      title: 'En Hornera', key: 'estado', filtrar: (f) => f.estado, etiqueta: (v) => NOMBRE_ESTADO[v as string] ?? String(v), render: (_: unknown, f) => (f.pago
         ? <Space size={4} wrap><Tag color="green">pago de {f.pago.depto} · {f.pago.mes}</Tag>{f.pago.anulado && <Tag color="orange">pago anulado</Tag>}</Space>
         : ESTADOS[f.estado as keyof typeof ESTADOS]),
     },
@@ -127,10 +128,6 @@ export function EnArca({ mes }: { mes: string }) {
     <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
       <Space wrap size="large">
         <Button type="primary" onClick={() => setImportando(true)}>Importar de ARCA</Button>
-        <Select allowClear placeholder="Todos" style={{ width: 220 }} value={estado} onChange={setEstado} options={[
-          { value: 'sin_vincular', label: 'Propietario, sin vincular' }, { value: 'vinculada', label: 'Vinculadas a un pago' },
-          { value: 'hornera', label: 'Emitidas desde Hornera' }, { value: 'propietario', label: 'NC o ND a propietarios' }, { value: 'ajena', label: 'Otros receptores' },
-        ]} />
         <Input.Search allowClear placeholder="Buscar receptor, documento o número" style={{ width: 280 }} value={texto} onChange={(e) => setTexto(e.target.value)} />
       </Space>
       {lista && (lista.importados.length
@@ -142,7 +139,7 @@ export function EnArca({ mes }: { mes: string }) {
       )}
       {error && <Alert type="error" showIcon closable title={error} onClose={() => setError(undefined)} />}
       <Table<FilaMisComprobantes> rowKey="id" size="small" pagination={false} sticky scroll={{ x: 'max-content' }} loading={!lista && !error}
-        dataSource={visibles} columns={columnas} locale={{ emptyText: 'No hay comprobantes importados de ARCA en este mes.' }} />
+        dataSource={visibles} columns={excel(columnas, lista?.filas)} locale={{ emptyText: 'No hay comprobantes importados de ARCA en este mes.' }} />
       <FormImportar abierto={importando} alCerrar={(cambio) => { setImportando(false); if (cambio) setVersion((v) => v + 1); }} />
     </Space>
   );

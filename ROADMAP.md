@@ -157,6 +157,7 @@ en la LAN (fase 5d), que sigue a testear.
    (salvo que se haya elegido a mano en Deptos → Variables; el Excel tampoco lo pisa). Los inactivos no se liquidan en el mes abierto
    (aviso si tenían plata) y no aparecen en Deptos (filtro "Activo"), Propietarios, vencimientos ni en los selectores de depto. Los meses cerrados no cambian.
    Antes: v0.62.0 (Finalizado al estar inactivo en Stays) y v0.63.0 (estado a mano, `estado_manual`).
+9. **Filtros estilo Excel en las listas** — **A testear** (v0.65.0): clic en el título ordena; el embudo de las columnas de categorías filtra tildando varios valores (`src/columnas.ts`). Reemplaza los desplegables de filtro de arriba; el filtro sigue al cambiar de mes y los totales al pie suman lo filtrado (en Historial pasaron de arriba al pie).
 
 ## Checklist de prueba (próxima sesión)
 

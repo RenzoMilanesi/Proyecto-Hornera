@@ -2,9 +2,9 @@
 // rechazos pendientes. Los de homologación solo llegan con la app sin instalar (lo filtra el servidor).
 // La vista "En ARCA" muestra lo importado de Mis Comprobantes, también lo hecho por fuera (plan 036).
 import { useEffect, useState } from 'react';
-import { Alert, Button, Card, Descriptions, Drawer, Input, Segmented, Select, Space, Table, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Descriptions, Drawer, Input, Segmented, Space, Table, Tag, Typography } from 'antd';
 import { mesVisto } from './Asistente.tsx';
-import type { TableColumnsType } from 'antd';
+import { excel, type Columna } from './columnas.ts';
 import type { FilaComprobante } from '../server/facturacion.ts';
 import { descargarPdfComprobante, fechaHora, get, pesos } from './api.ts';
 import { EnArca } from './EnArca.tsx';
@@ -22,8 +22,6 @@ export function Comprobantes() {
   mesVisto.valor = mes ?? ''; // para el asistente
   const [vista, setVista] = useState<'hornera' | 'arca'>('hornera');
   const [lista, setLista] = useState<Lista>();
-  const [emisor, setEmisor] = useState<number>();
-  const [tipo, setTipo] = useState<'facturas' | 'nc' | 'rechazados'>();
   const [texto, setTexto] = useState('');
   const [facturando, setFacturando] = useState<AFacturar>();
   const [nc, setNc] = useState<{ factura: FacturaNC; codigo: string }>();
@@ -40,21 +38,18 @@ export function Comprobantes() {
   const recargar = (cambio: boolean) => { if (cambio) setVersion((v) => v + 1); };
 
   const t = texto.trim().toLowerCase();
-  const visibles = (lista?.filas ?? []).filter((f) => (!emisor || f.emisor_id === emisor)
-    && (!tipo || (tipo === 'rechazados' ? f.estado === 'rechazado' : f.estado === 'aprobado' && f.es_nc === (tipo === 'nc')))
-    && (!t || [f.codigo, f.propietario, f.numero].some((x) => x?.toLowerCase().includes(t))));
-  const emisores = [...new Map((lista?.filas ?? []).map((f) => [f.emisor_id, f.emisor])).entries()];
+  const visibles = (lista?.filas ?? []).filter((f) => !t || [f.codigo, f.propietario, f.numero].some((x) => x?.toLowerCase().includes(t)));
 
-  const columnas: TableColumnsType<FilaComprobante> = [
+  const columnas: Columna<FilaComprobante>[] = [
     { title: 'Fecha', dataIndex: 'fecha', width: 100 },
     {
-      title: 'Comprobante', key: 'cbte', render: (_: unknown, f) => (f.estado === 'rechazado'
+      title: 'Comprobante', key: 'cbte', filtrar: (f) => (f.estado === 'rechazado' ? 'Rechazado' : f.tipo), render: (_: unknown, f) => (f.estado === 'rechazado'
         ? <Typography.Text type="danger" ellipsis={{ tooltip: f.motivo }} style={{ maxWidth: 320 }}><Tag color="red">rechazada</Tag>{f.tipo} · {f.motivo}</Typography.Text>
         : <span style={{ whiteSpace: 'nowrap' }}>{f.tipo} <b>{f.numero}</b></span>),
     },
-    { title: 'Depto', dataIndex: 'codigo', width: 70, render: (v: string) => <b>{v}</b> },
-    { title: 'Propietario', dataIndex: 'propietario', ellipsis: true },
-    { title: 'Emisor', dataIndex: 'emisor' },
+    { title: 'Depto', dataIndex: 'codigo', width: 70, filtrar: true, render: (v: string) => <b>{v}</b> },
+    { title: 'Propietario', dataIndex: 'propietario', ellipsis: true, filtrar: true },
+    { title: 'Emisor', dataIndex: 'emisor', filtrar: true },
     { title: 'Importe', dataIndex: 'importe', ...derecha, render: (v: number, f) => (f.es_nc ? `− ${pesos(v)}` : pesos(v)) },
     { title: 'CAE', dataIndex: 'cae' },
     {
@@ -86,10 +81,6 @@ export function Comprobantes() {
           <Segmented value={vista} onChange={setVista} options={[{ value: 'hornera', label: 'Desde Hornera' }, { value: 'arca', label: 'En ARCA' }]} />
           <Input type="month" value={mes} onChange={(e) => e.target.value && setMes(e.target.value)} style={{ width: 170 }} />
           {vista === 'hornera' && <>
-          <Select allowClear placeholder="Todos los emisores" style={{ width: 180 }} value={emisor} onChange={setEmisor}
-            options={emisores.map(([id, nombre]) => ({ value: id, label: nombre }))} />
-          <Select allowClear placeholder="Todos los tipos" style={{ width: 180 }} value={tipo} onChange={setTipo}
-            options={[{ value: 'facturas', label: 'Facturas' }, { value: 'nc', label: 'Notas de crédito' }, { value: 'rechazados', label: 'Rechazados' }]} />
           <Input.Search allowClear placeholder="Buscar depto, propietario o número" style={{ width: 280 }} value={texto} onChange={(e) => setTexto(e.target.value)} />
           </>}
         </Space>
@@ -103,7 +94,7 @@ export function Comprobantes() {
       )}
       {error && <Alert type="error" showIcon closable title={error} onClose={() => setError(undefined)} />}
       <Table<FilaComprobante> rowKey="id" size="small" pagination={false} sticky scroll={{ x: 'max-content' }} loading={!lista && !error}
-        dataSource={visibles} columns={columnas} locale={{ emptyText: 'No hay comprobantes emitidos en este mes.' }} />
+        dataSource={visibles} columns={excel(columnas, lista?.filas)} locale={{ emptyText: 'No hay comprobantes emitidos en este mes.' }} />
       </>}
       <FormFactura a={facturando} alCerrar={(cambio) => { setFacturando(undefined); recargar(cambio); }} />
       <FormNotaCredito nc={nc} alCerrar={(cambio) => { setNc(undefined); recargar(cambio); }} />

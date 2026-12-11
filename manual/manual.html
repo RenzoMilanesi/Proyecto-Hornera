@@ -166,8 +166,11 @@ es el dato a anotar si se reporta un problema.</p>
     Cada propietario cobra en una moneda; la otra se convierte con el <b>dólar cripto al cierre</b> menos un descuento.</li>
   <li><b>Nada se borra.</b> Los movimientos y los pagos no se borran: se <b>anulan</b>. Quedan en la lista (con "Ver anulados")
     y en la Auditoría.</li>
-  <li><b>Buscadores y filtros.</b> Casi todas las listas tienen un buscador arriba y se pueden ordenar tocando el título
-    de una columna (las que tienen flechitas).</li>
+  <li><b>Buscadores y filtros.</b> Casi todas las listas tienen un buscador arriba y se ordenan tocando el título
+    de una columna (las que tienen flechitas). Como en Excel, las columnas con un embudo se filtran: se tildan uno o varios
+    valores (por ejemplo, <i>Gasto</i> y <i>Adelanto al propietario</i>) y <span class="boton">Aceptar</span>. El embudo
+    de una columna filtrada queda en color; <span class="boton">Reiniciar</span> la vuelve a mostrar entera. El total al pie
+    suma solo lo que se ve, y el filtro sigue puesto al cambiar de mes.</li>
   <li><b>Filas que se despliegan.</b> El <span class="boton">+</span> a la izquierda de una fila muestra el detalle (las
     reservas de un depto, los pagos de una transferencia).</li>
   <li><b>El ⓘ explica la cuenta.</b> Pasando el mouse por un título con <sup>ⓘ</sup> (ADR, RevPAR, Honorarios) aparece cómo se calcula.</li>
@@ -438,7 +441,7 @@ facturado y no se emite otra. Si no es ninguna, tildar <i>"No es ninguna de esta
 <!-- ============================================================ -->
 <h1>9. Historial</h1>
 <p>Los pagos a un propietario mes a mes: lo liquidado, lo pagado y lo pendiente. Se elige un propietario o un depto (y, si el
-propietario tiene varios deptos, se puede filtrar uno). También se llega desde el botón <span class="boton">Historial</span> de Deptos o de Propietarios.</p>
+propietario tiene varios deptos, se filtra uno con el embudo de la columna Depto). También se llega desde el botón <span class="boton">Historial</span> de Deptos o de Propietarios.</p>
 <figure>
   <img src="img/historial.png">
   <figcaption>Historial de un propietario con dos deptos.</figcaption>
@@ -454,7 +457,7 @@ propietario tiene varios deptos, se puede filtrar uno). También se llega desde 
 <!-- ============================================================ -->
 <h1>10. Movimientos, gastos personales y tarjetas</h1>
 <p>Reemplaza la hoja CORRIENTE: gastos, ingresos, adelantos y transferencias entre cuentas. Se elige el mes; con el mes
-cerrado la lista es de solo lectura. Se puede filtrar por depto, buscar por concepto, detalle o cuenta, y ver los anulados.</p>
+cerrado la lista es de solo lectura. Se filtra por depto, tipo, concepto o cuenta con el embudo de cada columna, se busca por concepto, detalle o cuenta, y se ven los anulados.</p>
 <figure>
   <img src="img/movimientos.png">
   <figcaption>Los movimientos del mes. Los egresos se ven en rojo; abajo, el total en pesos y en dólares.</figcaption>
@@ -627,7 +630,7 @@ conservan las suyas.</p>
 </figure>
 <ul>
   <li>Las facturas y notas de crédito emitidas desde Hornera y los <b>rechazos</b> todavía pendientes. Arriba, el neto del mes de cada emisor.</li>
-  <li>Filtros por emisor, por tipo (facturas, notas de crédito, rechazados) y buscador por depto, propietario o número.</li>
+  <li>Filtros en las columnas (tipo de comprobante o rechazados, depto, propietario, emisor) y buscador por depto, propietario o número.</li>
   <li>Marcas: <i>anulada por NC</i>, <i>anula FC</i>, <i>pago anulado</i> y <i>prueba</i> (homologación).</li>
   <li>Botones: <span class="boton">PDF</span>, <span class="boton">Reintentar</span> (un rechazo), <span class="boton">Emitir nota de crédito</span>
     (la factura de un pago anulado) y <span class="boton">Ver detalle</span>, con lo que se le pidió a ARCA y lo que respondió.</li>
@@ -873,7 +876,7 @@ desde la tarjeta, la importación lo avisa: si es el mismo gasto, anular uno de 
   <li><b>Quién</b> es la PC: la servidor con el nombre que se le pone en <span class="menu">Terminales → Nombre de esta PC</span>; cada terminal,
     con el nombre que se le puso al emparejarla.</li>
   <li><b>Qué cambió:</b> en una modificación, solo lo que cambió (<i>"Importe $: $ 10.000 → $ 12.000"</i>); en un alta, lo que se cargó.</li>
-  <li>Filtros por mes, por PC y por tipo (movimiento, reserva, limpieza…), y un buscador por depto, reserva o dato.</li>
+  <li>Filtros por mes y, en las columnas, por PC, tipo (movimiento, reserva, limpieza…) y acción; un buscador por depto, reserva o dato.</li>
   <li>Las claves de los deptos quedan registradas (quién las agregó o cambió), pero nunca el valor de la clave.</li>
 </ul>
 

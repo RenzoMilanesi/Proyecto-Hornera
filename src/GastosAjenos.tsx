@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Card, Col, Form, Input, InputNumber, Modal, Popconfirm, Row, Select, Space, Statistic, Switch, Table, Tag, Typography } from 'antd';
 import { mesVisto } from './Asistente.tsx';
-import type { TableColumnsType } from 'antd';
+import { excel, type Columna } from './columnas.ts';
 import { entradaPlata, enviar, fechaPorDefecto, get, pesos, useUnaVez } from './api.ts';
 
 interface Periodo { mes: string; estado: string }
@@ -88,7 +88,6 @@ export function GastosAjenos() {
   const [mes, setMes] = useState<string>();
   mesVisto.valor = mes ?? ''; // para el asistente
   const [listado, setListado] = useState<Listado>();
-  const [codigo, setCodigo] = useState<string>();
   const [verAnulados, setVerAnulados] = useState(false);
   const [form, setForm] = useState<{ editando?: GastoAjeno } | null>(null);
   const [error, setError] = useState<string>();
@@ -103,9 +102,7 @@ export function GastosAjenos() {
   useEffect(() => { if (mes) get<Listado>(`gastos-ajenos?mes=${mes}`).then(setListado, (e) => setError(String(e))); }, [mes, version]);
 
   const abierto = periodos.find((p) => p.mes === mes)?.estado === 'abierto';
-  const visibles = useMemo(() => (listado?.gastos ?? []).filter((g) => (verAnulados || g.estado === 'vigente') && (!codigo || g.codigo === codigo)),
-    [listado, verAnulados, codigo]);
-  const total = visibles.filter((g) => g.estado === 'vigente').reduce((s, g) => s + g.importe, 0);
+  const visibles = useMemo(() => (listado?.gastos ?? []).filter((g) => verAnulados || g.estado === 'vigente'), [listado, verAnulados]);
   const t = listado?.totales;
 
   const anular = async (g: GastoAjeno) => {
@@ -118,9 +115,9 @@ export function GastosAjenos() {
   };
   const alCerrar = (guardado: boolean) => { setForm(null); if (guardado) setVersion((v) => v + 1); };
 
-  const columnas: TableColumnsType<GastoAjeno> = [
+  const columnas: Columna<GastoAjeno>[] = [
     { title: 'Fecha', dataIndex: 'fecha', ...derecha, align: 'left' },
-    { title: 'Código', dataIndex: 'codigo', render: (c: string) => <Tag color={COLOR[c]}>{c} · {NOMBRES[c]}</Tag> },
+    { title: 'Código', dataIndex: 'codigo', filtrar: true, etiqueta: (c) => `${c} · ${NOMBRES[c as string] ?? ''}`, render: (c: string) => <Tag color={COLOR[c]}>{c} · {NOMBRES[c]}</Tag> },
     { title: 'Descripción', dataIndex: 'descripcion', ellipsis: true },
     { title: 'Importe', dataIndex: 'importe', ...derecha, render: (v: number) => pesos(v) },
     {
@@ -150,7 +147,6 @@ export function GastosAjenos() {
         <Space wrap size="large">
           <Select style={{ width: 160 }} value={mes} onChange={setMes}
             options={periodos.map((p) => ({ value: p.mes, label: `${p.mes} · ${p.estado}` }))} />
-          <Select style={{ width: 220 }} allowClear placeholder="Todos los códigos" value={codigo} onChange={setCodigo} options={opciones} />
           <Space><Switch size="small" checked={verAnulados} onChange={setVerAnulados} /> Ver anulados</Space>
           <Button type="primary" disabled={!abierto} onClick={() => setForm({})}>Nuevo gasto</Button>
         </Space>
@@ -158,15 +154,18 @@ export function GastosAjenos() {
       {!abierto && mes && <Alert type="info" showIcon title={`El período ${mes} está cerrado: solo lectura.`} />}
       {error && <Alert type="error" showIcon closable title={error} onClose={() => setError(undefined)} />}
       <Table<GastoAjeno> rowKey="id" size="small" pagination={false} sticky scroll={{ x: 'max-content' }} loading={!!mes && !listado && !error}
-        dataSource={visibles} columns={columnas}
+        dataSource={visibles} columns={excel(columnas, listado?.gastos)}
         rowClassName={(g) => (g.estado === 'vigente' ? '' : 'ant-typography-secondary')}
-        summary={() => visibles.length ? (
-          <Table.Summary.Row>
-            <Table.Summary.Cell index={0} colSpan={3}><b>Total ({visibles.filter((g) => g.estado === 'vigente').length} gastos)</b></Table.Summary.Cell>
-            <Table.Summary.Cell index={3} align="right"><b>{pesos(total)}</b></Table.Summary.Cell>
-            <Table.Summary.Cell index={4} />
-          </Table.Summary.Row>
-        ) : null} />
+        summary={(filtrados) => {
+          const vigentes = filtrados.filter((g) => g.estado === 'vigente');
+          return filtrados.length ? (
+            <Table.Summary.Row>
+              <Table.Summary.Cell index={0} colSpan={3}><b>Total ({vigentes.length} gastos)</b></Table.Summary.Cell>
+              <Table.Summary.Cell index={3} align="right"><b>{pesos(vigentes.reduce((s, g) => s + g.importe, 0))}</b></Table.Summary.Cell>
+              <Table.Summary.Cell index={4} />
+            </Table.Summary.Row>
+          ) : null;
+        }} />
       {mes && <FormGastoAjeno abierto={!!form} mes={mes} editando={form?.editando} alCerrar={alCerrar} />}
     </Space>
   );

@@ -1,10 +1,10 @@
 // Deptos: buscador, filtro por estado y tabla con fotos (vienen de Stays, "traer mes").
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, Button, Col, Drawer, Form, Image, Input, InputNumber, Modal, Row, Segmented, Select, Space, Table, Tag, Typography, theme } from 'antd';
-import type { TableColumnsType } from 'antd';
 import { entradaPlata, enviar, get, pesos, useUnaVez } from './api.ts';
 import { Historial } from './Historial.tsx';
 import { Ficha } from './Ficha.tsx';
+import { excel, type Columna } from './columnas.ts';
 
 interface Depto { id: number; codigo: string; nombre: string; direccion: string | null; estado: string; estado_manual: number; comision_pct: number; propietario: string; fotos: string[];
   tarifa_base_override: number | null; adicional_huesped_override: number | null; cm_fee_usd_override: number | null }
@@ -30,16 +30,16 @@ function SinFoto() {
   );
 }
 
-const columnas = (verHistorial: (d: Depto) => void, editar: (d: Depto) => void, verFicha: (d: Depto) => void): TableColumnsType<Depto> => [
-  { title: 'Fotos', dataIndex: 'fotos', width: 88, render: (fotos: string[]) => fotos.length > 0 ? (
+const columnas = (verHistorial: (d: Depto) => void, editar: (d: Depto) => void, verFicha: (d: Depto) => void): Columna<Depto>[] => [
+  { title: 'Fotos', key: 'fotos', width: 88, render: (_: unknown, { fotos }) => fotos.length > 0 ? (
     <Image.PreviewGroup items={fotos}>
       <Image src={fotos[0]} width={64} height={48} style={{ objectFit: 'cover', borderRadius: 4 }} alt="" />
     </Image.PreviewGroup>
   ) : <SinFoto /> },
-  { title: 'Código', dataIndex: 'codigo', width: 90, render: (v: string) => <b>{v}</b>, sorter: (a, b) => a.codigo.localeCompare(b.codigo) },
-  { title: 'Nombre', dataIndex: 'nombre', width: 200, ellipsis: true, sorter: (a, b) => a.nombre.localeCompare(b.nombre) },
+  { title: 'Código', dataIndex: 'codigo', width: 90, render: (v: string) => <b>{v}</b> },
+  { title: 'Nombre', dataIndex: 'nombre', width: 200, ellipsis: true },
   { title: 'Dirección', dataIndex: 'direccion', ellipsis: { showTitle: false }, render: (v: string | null) => <span title={v ?? ''}>{sinCiudad(v)}</span> },
-  { title: 'Propietario', dataIndex: 'propietario', ellipsis: true, sorter: (a, b) => a.propietario.localeCompare(b.propietario) },
+  { title: 'Propietario', dataIndex: 'propietario', ellipsis: true, filtrar: true },
   { title: 'Comisión', dataIndex: 'comision_pct', width: 150, align: 'right', render: (v: number, d) => <>{`${(v * 100).toLocaleString('es-AR', { maximumFractionDigits: 2 })} %`}{d.tarifa_base_override != null && <div><Typography.Text type="secondary" style={{ whiteSpace: "nowrap" }}>tarifa {pesos(d.tarifa_base_override)}</Typography.Text></div>}</> },
   { title: 'Estado', dataIndex: 'estado', width: 120, render: (v: string) => <Tag color={estados[v]?.color}>{estados[v]?.label ?? v}</Tag>,
     sorter: (a, b) => rango(a.estado) - rango(b.estado) },
@@ -84,7 +84,7 @@ export function Deptos() {
         <Segmented value={estado} onChange={setEstado} options={opciones} />
         <Typography.Text type="secondary">{visibles.length} {visibles.length === 1 ? 'depto' : 'deptos'}</Typography.Text>
       </Space>
-      <Table<Depto> rowKey="id" size="small" pagination={false} sticky scroll={{ x: 'max-content' }} loading={!deptos} dataSource={visibles} columns={columnas(setHistorial, setEditando, setFicha)} />
+      <Table<Depto> rowKey="id" size="small" pagination={false} sticky scroll={{ x: 'max-content' }} loading={!deptos} dataSource={visibles} columns={excel(columnas(setHistorial, setEditando, setFicha), deptos)} />
       <VariablesDepto depto={editando} alCerrar={(guardado) => { setEditando(undefined); if (guardado) cargar(); }} />
       <Drawer open={!!historial} onClose={() => setHistorial(undefined)} size={900} destroyOnHidden
         title={historial && `Historial de ${historial.codigo} · ${historial.nombre}`}>

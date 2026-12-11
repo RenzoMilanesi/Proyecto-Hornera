@@ -2,9 +2,9 @@
 // Sin props es la pantalla del menú (con selector); con deptoId o propietarioId, el panel de Deptos/Propietarios.
 import { useEffect, useState } from 'react';
 import { Alert, Button, Popconfirm, Select, Space, Switch, Table, Tag, Typography } from 'antd';
-import type { TableColumnsType } from 'antd';
 import type { FilaHistorial } from '../server/liquidacion/historial.ts';
 import { enviar, get, pesos } from './api.ts';
+import { excel, type Columna } from './columnas.ts';
 import { AccionesDeuda, EstadoFactura, FormFactura, FormNotaCredito, FormPago, FormSaldado, TagSaldado, type AFacturar, type FacturaNC, type Saldar } from './Transferencias.tsx';
 
 interface Cuenta { id: number; nombre: string; moneda: 'ARS' | 'USD'; activo: number }
@@ -21,13 +21,27 @@ const ESTADOS: Record<FilaHistorial['estado'], { color: string; label: string }>
   saldado_fuera: { color: 'cyan', label: 'saldado por fuera' },
 };
 
+// Totales de lo filtrado en la tabla. En curso y "pasó al mes siguiente" no suman: lo primero puede cambiar y lo segundo ya está en el mes siguiente.
+function Totales({ filas }: { filas: readonly FilaHistorial[] }) {
+  const total = (moneda: 'ARS' | 'USD', f: (x: FilaHistorial) => number) => filas.filter((x) => x.moneda === moneda).reduce((s, x) => s + f(x), 0);
+  const pagado = (m: 'ARS' | 'USD') => total(m, (x) => x.pagado);
+  const pendiente = (m: 'ARS' | 'USD') => total(m, (x) => (x.estado === 'pendiente' || x.estado === 'parcial' ? x.pendiente : 0));
+  const debe = (m: 'ARS' | 'USD') => total(m, (x) => (x.estado === 'debe' ? -x.saldo : 0));
+  const ambas = (f: (m: 'ARS' | 'USD') => number) => `${pesos(f('ARS'))} · ${pesos(f('USD'), 'USD')}`;
+  return (
+    <>
+      Pagado <b>{ambas(pagado)}</b> · Pendiente <b>{ambas(pendiente)}</b>
+      {(debe('ARS') || debe('USD')) ? <> · Debe <Typography.Text type="danger" strong>{ambas(debe)}</Typography.Text></> : null}
+    </>
+  );
+}
+
 export function Historial({ deptoId, propietarioId }: { deptoId?: number; propietarioId?: number }) {
   const fijo = deptoId ? `d:${deptoId}` : propietarioId ? `p:${propietarioId}` : undefined;
   const [elegido, setElegido] = useState(fijo);
   const [opciones, setOpciones] = useState<{ label: string; options: { value: string; label: string }[] }[]>([]);
   const [filas, setFilas] = useState<FilaHistorial[]>();
   const [anulados, setAnulados] = useState(false);
-  const [filtroDepto, setFiltroDepto] = useState<number>();
   const [cuentas, setCuentas] = useState<Cuenta[]>([]);
   const [periodos, setPeriodos] = useState<Periodo[]>([]);
   const [pagando, setPagando] = useState<FilaHistorial>();
@@ -75,24 +89,17 @@ export function Historial({ deptoId, propietarioId }: { deptoId?: number; propie
 
   const porPropietario = elegido?.startsWith('p:');
   const porDepto = elegido?.startsWith('d:');
-  const deptos = [...new Map((filas ?? []).map((f) => [f.deptoId, f.codigo])).entries()];
-  const visibles = (filas ?? []).filter((f) => !filtroDepto || f.deptoId === filtroDepto);
-  // En curso y "pasó al mes siguiente" no suman: lo primero puede cambiar y lo segundo ya está en el mes siguiente.
-  const total = (moneda: 'ARS' | 'USD', f: (x: FilaHistorial) => number) => visibles.filter((x) => x.moneda === moneda).reduce((s, x) => s + f(x), 0);
-  const pagado = (m: 'ARS' | 'USD') => total(m, (x) => x.pagado);
-  const pendiente = (m: 'ARS' | 'USD') => total(m, (x) => (x.estado === 'pendiente' || x.estado === 'parcial' ? x.pendiente : 0));
-  const debe = (m: 'ARS' | 'USD') => total(m, (x) => (x.estado === 'debe' ? -x.saldo : 0));
-  const ambas = (f: (m: 'ARS' | 'USD') => number) => `${pesos(f('ARS'))} · ${pesos(f('USD'), 'USD')}`;
 
-  const columnas: TableColumnsType<FilaHistorial> = [
-    { title: 'Mes', dataIndex: 'mes', width: 90 },
+  const columnas: Columna<FilaHistorial>[] = [
+    { title: 'Mes', dataIndex: 'mes', width: 90, filtrar: true },
     // Por depto, el depto ya está en el título y se ve quién era el dueño cada mes (puede haber cambiado).
-    ...(porDepto ? [] : [{ title: 'Depto', dataIndex: 'codigo', width: 80, render: (v: string) => <b>{v}</b> }]),
-    ...(porPropietario ? [] : [{ title: 'Propietario', dataIndex: 'propietario', width: 150, ellipsis: true }]),
+    ...(porDepto ? [] : [{ title: 'Depto', dataIndex: 'codigo', width: 80, filtrar: true as const, render: (v: string) => <b>{v}</b> }]),
+    ...(porPropietario ? [] : [{ title: 'Propietario', dataIndex: 'propietario', width: 150, ellipsis: true, filtrar: true as const }]),
     { title: 'Saldo', dataIndex: 'saldo', ...derecha, render: (v: number, f) => <Typography.Text type={v < 0 ? 'danger' : undefined}>{pesos(v, f.moneda)}</Typography.Text> },
     { title: 'Pagado', dataIndex: 'pagado', ...derecha, render: (v: number, f) => (v ? pesos(v, f.moneda) : '') },
     { title: 'Pendiente', dataIndex: 'pendiente', ...derecha, render: (v: number, f) => (f.estado === 'pendiente' || f.estado === 'parcial' ? <b>{pesos(v, f.moneda)}</b> : '') },
-    { title: 'Estado', dataIndex: 'estado', render: (v: FilaHistorial['estado'], f) => (f.saldadoFuera ? <TagSaldado s={f.saldadoFuera} /> :
+    { title: 'Estado', dataIndex: 'estado', filtrar: (f) => (f.saldadoFuera ? 'saldado_fuera' : f.estado),
+      etiqueta: (v) => ESTADOS[v as FilaHistorial['estado']]?.label ?? String(v), render: (v: FilaHistorial['estado'], f) => (f.saldadoFuera ? <TagSaldado s={f.saldadoFuera} /> :
       <Tag color={ESTADOS[v].color}>{v === 'arrastrado' && f.arrastradoA ? `pasó a ${f.arrastradoA}` : ESTADOS[v].label}</Tag>) },
     // Solo meses cerrados: el en curso todavía no tiene liquidación.
     { title: '', key: 'pagar', ...derecha, render: (_: unknown, f) => f.liquidacionId != null && (
@@ -106,25 +113,18 @@ export function Historial({ deptoId, propietarioId }: { deptoId?: number; propie
       <Space wrap size="middle">
         {!fijo && (
           <Select showSearch optionFilterProp="label" placeholder="Elegí un propietario o un depto" style={{ width: 340 }}
-            value={elegido} onChange={(v) => { setElegido(v); setFiltroDepto(undefined); }} options={opciones} />
-        )}
-        {porPropietario && deptos.length > 1 && (
-          <Select allowClear placeholder="Todos sus deptos" style={{ width: 160 }} value={filtroDepto} onChange={setFiltroDepto}
-            options={deptos.map(([id, codigo]) => ({ value: id, label: codigo }))} />
+            value={elegido} onChange={setElegido} options={opciones} />
         )}
         {elegido && <Space><Switch size="small" checked={anulados} onChange={setAnulados} /> Ver anulados</Space>}
       </Space>
       {error && <Alert type="error" showIcon closable title={error} onClose={() => setError(undefined)} />}
       {!elegido ? <Alert type="info" showIcon title="Elegí un propietario o un depto para ver sus pagos mes a mes." /> : (
         <>
-          {filas && (
-            <Typography.Text>
-              Pagado <b>{ambas(pagado)}</b> · Pendiente <b>{ambas(pendiente)}</b>
-              {(debe('ARS') || debe('USD')) ? <> · Debe <Typography.Text type="danger" strong>{ambas(debe)}</Typography.Text></> : null}
-            </Typography.Text>
-          )}
           <Table<FilaHistorial> rowKey={(f) => `${f.mes}-${f.deptoId}`} size="small" pagination={false} sticky scroll={{ x: 'max-content' }}
-            loading={!filas && !error} dataSource={visibles} columns={columnas}
+            loading={!filas && !error} dataSource={filas} columns={excel(columnas, filas)}
+            summary={(filtradas) => filtradas.length ? (
+              <Table.Summary.Row><Table.Summary.Cell index={0} colSpan={columnas.length + 1}><Totales filas={filtradas} /></Table.Summary.Cell></Table.Summary.Row>
+            ) : null}
             expandable={{
               rowExpandable: (f) => f.pagos.length > 0,
               expandedRowRender: (f) => (
