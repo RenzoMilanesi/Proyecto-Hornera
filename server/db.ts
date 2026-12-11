@@ -423,6 +423,8 @@ LEFT JOIN (SELECT cuenta_id, MIN(fecha) AS desde FROM movimiento
        CONSTRAINT fk_envio_mail_prop FOREIGN KEY (propietario_id) REFERENCES propietario(id) ON DELETE RESTRICT ON UPDATE CASCADE
    ) STRICT;
    CREATE INDEX ix_envio_mail_mes ON envio_mail(mes, propietario_id);`,
+  // 27 → 28: estado del depto elegido a mano (Stays no lo pisa).
+  `ALTER TABLE depto ADD COLUMN estado_manual INTEGER NOT NULL DEFAULT 0 CHECK (estado_manual IN (0, 1));`,
 ];
 export const VERSION_ESQUEMA = MIGRACIONES.length + 1;
 

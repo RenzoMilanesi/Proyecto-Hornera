@@ -226,7 +226,8 @@ test('una base del esquema 1 migrada queda igual que una base nueva', (t) => {
   // ni lo importado de Mis Comprobantes (10 → 11) ni el origen de los gastos importados (11 → 12) ni la moneda de la liquidación (12 → 13)
   // ni la marca de saldado por fuera (16 → 17) ni los gastos ajenos (17 → 18) ni la ficha del depto (18 → 19) ni la limpieza (19 → 20)
   // ni las conversaciones del asistente (20 → 21) ni sus propuestas, los adjuntos y la marca "con IA" (22 → 23)
-  // ni el % de comisión estimada del medio de pago (23 → 24) ni los resúmenes de tarjeta (25 → 26) ni los mails (26 → 27).
+  // ni el % de comisión estimada del medio de pago (23 → 24) ni los resúmenes de tarjeta (25 → 26) ni los mails (26 → 27)
+  // ni el estado manual del depto (27 → 28).
   const actual = readFileSync(new URL('../schema.sql', import.meta.url), 'utf8');
   const v1 = actual
     .replace(/^\s*(-- Datos para facturarle|-- que vienen del Excel en texto libre|fiscal_).*\r?\n/gm, '')
@@ -236,6 +237,7 @@ test('una base del esquema 1 migrada queda igual que una base nueva', (t) => {
     .replace(/^\s*conversion_usd .*\r?\n/m, '')
     .replace(/^\s*fotos .*\r?\n/m, '')
     .replace(/^\s*notas .*-- ficha:.*\r?\n/m, '')
+    .replace(/^\s*estado_manual .*\r?\n/m, '') // 27 → 28
     .replace(/CREATE TABLE depto_(servicio|clave|contacto) \([^;]*;|CREATE INDEX ix_(servicio|clave|contacto)_[^;]*;/g, '')
     .replace(/,\s*\r?\n\s*stays_owner_id .*\r?\n/, '\n')
     .replace(/CREATE UNIQUE INDEX uq_propietario_stays[^;]*;/, '')
@@ -517,8 +519,15 @@ test('variables operativas del mes y del depto: validan, solo mes abierto y qued
     const d = db.prepare(`SELECT comision_pct, tarifa_base_override FROM depto WHERE id = 1`).get() as any;
     assert.deepEqual({ ...d }, { comision_pct: 0.18, tarifa_base_override: null });
 
+    // Estado a mano: queda marcado como manual para que "traer mes" no lo cambie.
+    assert.equal((await enviar('deptos/1/estado', { estado: 'borrado' })).status, 400);
+    assert.equal((await enviar('deptos/9/estado', { estado: 'finalizado' })).status, 400);
+    assert.equal((await enviar('deptos/1/estado', { estado: 'finalizado' })).status, 200);
+    assert.deepEqual({ ...(db.prepare(`SELECT estado, estado_manual FROM depto WHERE id = 1`).get() as any) }, { estado: 'finalizado', estado_manual: 1 });
+
     const auditoria = db.prepare(`SELECT tabla, antes_json, despues_json FROM auditoria ORDER BY id`).all() as any[];
-    assert.equal(auditoria.length, 3);
+    assert.equal(auditoria.length, 4);
+    assert.deepEqual(JSON.parse(auditoria[3].despues_json), { estado: 'finalizado', estado_manual: 1 });
     assert.deepEqual(JSON.parse(auditoria[0].antes_json), { servicio_limpieza: 1, usd_descuento_pct: 0.06 });
   });
 });
@@ -608,6 +617,7 @@ test('migración 21 → 22: los sellos pasan a ISO con offset y los UTC a hora l
     .replace(/CREATE TABLE (propuesta_ia|adjunto|tarjeta_resumen|consumo_tarjeta|envio_mail) \([^;]*;|CREATE INDEX ix_(propuesta_ia|adjunto|consumo|envio_mail)_[^;]*;/g, '')
     .replace(/despues_json TEXT,\s*\r?\n\s*con_ia .*\r?\n/, 'despues_json TEXT\n')
     .replace(/^\s*comision_pct\s+REAL .*-- estimada.*\r?\n/m, '')
+    .replace(/^\s*estado_manual .*\r?\n/m, '') // 27 → 28
     .replace(/CREATE VIEW v_pago_liquidable AS[\s\S]*?\) x;/, ''));
   vieja.exec(`
     INSERT INTO periodo(mes, fecha_inicio, fecha_cierre_reservas, fecha_corte_gastos, fecha_pago, costo_hora_limpieza, servicio_limpieza,

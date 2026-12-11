@@ -9,7 +9,7 @@ export const listarPropietarios = (db: DatabaseSync) => db.prepare(`
   FROM propietario p WHERE p.activo = 1 ORDER BY p.nombre`).all();
 
 export const listarDeptos = (db: DatabaseSync) => db.prepare(`
-  SELECT d.id, d.codigo, d.nombre, d.direccion, d.estado, d.comision_pct, d.tarifa_base_override,
+  SELECT d.id, d.codigo, d.nombre, d.direccion, d.estado, d.estado_manual, d.comision_pct, d.tarifa_base_override,
          d.adicional_huesped_override, d.cm_fee_usd_override, p.nombre AS propietario,
          COALESCE(d.fotos, '[]') AS fotos
   FROM depto d JOIN propietario p ON p.id = d.propietario_id ORDER BY d.codigo`).all()

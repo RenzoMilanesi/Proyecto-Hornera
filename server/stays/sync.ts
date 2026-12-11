@@ -10,7 +10,8 @@
 // - canceladas: se guardan marcadas, sin pagos, y no liquidan. Horario y desglose de precio
 //   de cada reserva (informativos) salen del detalle de Stays.
 // - alojamientos: un depto activo o pausado que en Stays no está activo pasa a Finalizado (se oculta en
-//   la app) y uno finalizado que se reactiva en Stays vuelve a Activo; avisa los activos en uno y no en el
+//   la app) y uno finalizado que se reactiva en Stays vuelve a Activo, salvo que el estado se haya elegido
+//   a mano (`estado_manual`); avisa los activos en uno y no en el
 //   otro; completa direcciones vacías y reemplaza las fotos de cada depto.
 // - propietarios: vincula cada uno con su par de Stays y avisa si un depto cambió de dueño.
 // - deptos nuevos: los que tienen reservas o están activos en Stays y no están en la app se informan en `deptosNuevos`;
@@ -339,7 +340,8 @@ export async function sincronizarMes(db: DatabaseSync, cliente: ClienteStays, me
       // La dirección se completa solo si en la app está vacía (si se editó, se respeta).
       if (alojamientos) {
         const enStays = new Map(alojamientos.filter((a) => texto(a.internalName)).map((a) => [texto(a.internalName)!, a]));
-        const enApp = db.prepare('SELECT id, codigo, estado, direccion FROM depto').all() as { id: number; codigo: string; estado: string; direccion: string | null }[];
+        const enApp = db.prepare('SELECT id, codigo, estado, estado_manual, direccion FROM depto').all() as
+          { id: number; codigo: string; estado: string; estado_manual: number; direccion: string | null }[];
         const codigosApp = new Set(enApp.map((d) => d.codigo));
         for (const [codigo, a] of enStays) {
           if (a.status === 'active' && !codigosApp.has(codigo)) {
@@ -357,10 +359,12 @@ export async function sincronizarMes(db: DatabaseSync, cliente: ClienteStays, me
         for (const d of enApp) {
           const a = enStays.get(d.codigo);
           if (!a) { // sin alojamiento en Stays se conserva lo que había
-            if (d.estado === 'activo') avisos.push(`El depto ${d.codigo} está activo en la app pero no existe en Stays.`);
+            if (d.estado === 'activo' && !d.estado_manual) avisos.push(`El depto ${d.codigo} está activo en la app pero no existe en Stays.`);
             continue;
           }
-          if (a.status !== 'active' && (d.estado === 'activo' || d.estado === 'pausado')) {
+          if (d.estado_manual) {
+            // elegido a mano en Deptos → Variables: Stays no lo cambia
+          } else if (a.status !== 'active' && (d.estado === 'activo' || d.estado === 'pausado')) {
             cambiarEstado(d, 'finalizado');
             avisos.push(`El depto ${d.codigo} pasa a Finalizado: en Stays está "${a.status}".`);
           } else if (a.status === 'active' && d.estado === 'finalizado') {

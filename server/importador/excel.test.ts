@@ -76,6 +76,11 @@ test('un mes anterior al último importado no pisa los maestros; uno posterior s
   assert.equal(junio.avisos.filter((a) => a.includes('el Excel cambió')).length, 1);
   assert.ok(junio.avisos.some((a) => a.includes('el Excel cambió el CBU;')));
   assert.notEqual((db.prepare(`SELECT p.cbu FROM propietario p JOIN depto d ON d.propietario_id = p.id WHERE d.codigo = 'OVL'`).get() as any).cbu, 'alias.de.prueba');
+
+  // Un estado elegido a mano en la app no lo pisa el Excel.
+  db.exec(`UPDATE depto SET estado = 'finalizado', estado_manual = 1 WHERE codigo = 'OVL'`);
+  importarExcel(db, comoMes('2026-07-01', '2026-08-01'));
+  assert.equal(estadoOvl(), 'finalizado');
 });
 
 // Período abierto como el que crea "traer mes" de Stays (parámetros cualquiera).

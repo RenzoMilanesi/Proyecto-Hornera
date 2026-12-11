@@ -208,7 +208,7 @@ export function importarExcel(db: DatabaseSync, contenido: Buffer, ahora = new D
         horas_limpieza_prom, id_alquiler_argentina, id_booking, id_alohar)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(codigo) DO UPDATE SET nombre = excluded.nombre, direccion = excluded.direccion,
-        tipologia = excluded.tipologia, estado = excluded.estado, propietario_id = excluded.propietario_id,
+        tipologia = excluded.tipologia, estado = IIF(depto.estado_manual, depto.estado, excluded.estado), propietario_id = excluded.propietario_id,
         comision_pct = excluded.comision_pct, tipo_administracion = excluded.tipo_administracion,
         horas_limpieza_prom = excluded.horas_limpieza_prom, id_alquiler_argentina = excluded.id_alquiler_argentina,
         id_booking = excluded.id_booking, id_alohar = excluded.id_alohar WHERE ?`);

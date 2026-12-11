@@ -1,12 +1,12 @@
 // Deptos: buscador, filtro por estado y tabla con fotos (vienen de Stays, "traer mes").
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Col, Drawer, Form, Image, Input, InputNumber, Modal, Row, Segmented, Space, Table, Tag, Typography, theme } from 'antd';
+import { Alert, Button, Col, Drawer, Form, Image, Input, InputNumber, Modal, Row, Segmented, Select, Space, Table, Tag, Typography, theme } from 'antd';
 import type { TableColumnsType } from 'antd';
 import { entradaPlata, enviar, get, pesos, useUnaVez } from './api.ts';
 import { Historial } from './Historial.tsx';
 import { Ficha } from './Ficha.tsx';
 
-interface Depto { id: number; codigo: string; nombre: string; direccion: string | null; estado: string; comision_pct: number; propietario: string; fotos: string[];
+interface Depto { id: number; codigo: string; nombre: string; direccion: string | null; estado: string; estado_manual: number; comision_pct: number; propietario: string; fotos: string[];
   tarifa_base_override: number | null; adicional_huesped_override: number | null; cm_fee_usd_override: number | null }
 
 // Orden de la tabla y del filtro: lo operativo primero.
@@ -112,6 +112,7 @@ function VariablesDepto({ depto, alCerrar }: { depto?: Depto; alCerrar: (guardad
     if (!depto) return;
     setError(undefined);
     form.setFieldsValue({
+      estado: depto.estado,
       comision_pct: Math.round(depto.comision_pct * 10000) / 100,
       ...Object.fromEntries(OVERRIDES.map((c) => [c, depto[c] == null ? null : depto[c]! / 100])),
     });
@@ -120,6 +121,7 @@ function VariablesDepto({ depto, alCerrar }: { depto?: Depto; alCerrar: (guardad
   const guardar = async () => {
     const v = await form.validateFields();
     try {
+      if (v.estado !== depto!.estado) await enviar(`deptos/${depto!.id}/estado`, 'PUT', { estado: v.estado });
       await enviar(`deptos/${depto!.id}`, 'PUT', {
         comision_pct: v.comision_pct / 100,
         ...Object.fromEntries(OVERRIDES.map((c) => [c, v[c] == null ? null : Math.round(v[c] * 100)])),
@@ -147,6 +149,19 @@ function VariablesDepto({ depto, alCerrar }: { depto?: Depto; alCerrar: (guardad
         </dl>
       )}
       <Form form={form} layout="vertical">
+        <Typography.Text strong>Estado</Typography.Text>
+        <Typography.Paragraph type="secondary" style={{ margin: '0 0 8px' }}>
+          {depto?.estado_manual
+            ? 'Elegido a mano: al traer el mes, Stays ya no lo cambia.'
+            : 'Lo actualiza "traer mes" según Stays. Si lo cambiás acá, queda a mano y Stays ya no lo toca. Finalizado lo oculta en la app.'}
+        </Typography.Paragraph>
+        <Row gutter={12}>
+          <Col span={12}>
+            <Form.Item name="estado" label="Estado del depto">
+              <Select options={Object.entries(estados).map(([value, s]) => ({ value, label: s.label }))} />
+            </Form.Item>
+          </Col>
+        </Row>
         <Typography.Text strong>Comisión</Typography.Text>
         <Typography.Paragraph type="secondary" style={{ margin: '0 0 8px' }}>Lo que cobra Hornera sobre la base de honorarios del depto: el bruto menos costos operativos y comisiones.</Typography.Paragraph>
         <Row gutter={12}>

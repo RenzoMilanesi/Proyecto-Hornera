@@ -27,6 +27,11 @@ falla(`UPDATE movimiento SET importe_usd = 1 WHERE id = 1`, 'moneda de la cuenta
 run(mov('tipo, importe_usd, depto_id', `'pago_directo', -43178, 1`)); // sin cuenta: ambas monedas ok
 assert.equal(db.prepare(`SELECT saldo FROM v_saldo_cuenta WHERE cuenta_id = 1`).get().saldo, -1000000);
 
+// Estado manual del depto: 0 o 1
+falla(`UPDATE depto SET estado_manual = 2`, 'CHECK');
+run(`UPDATE depto SET estado_manual = 1`);
+run(`UPDATE depto SET estado_manual = 0`);
+
 // Bloqueo
 falla(`INSERT INTO bloqueo(depto_id, desde, hasta) VALUES (1, '2026-04-10', '2026-04-10')`, 'ck_bloqueo_fechas');
 

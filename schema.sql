@@ -77,6 +77,7 @@ CREATE TABLE depto (
     id_alohar                 TEXT,
     fotos                     TEXT    CHECK (fotos IS NULL OR json_valid(fotos)),  -- JSON: URLs de Stays, la principal primero
     notas                     TEXT,               -- ficha: cómo entrar, medidores, mañas del depto
+    estado_manual             INTEGER NOT NULL DEFAULT 0 CHECK (estado_manual IN (0, 1)),  -- 1 = elegido en la app: "traer mes" no lo cambia
     CONSTRAINT uq_depto_codigo UNIQUE (codigo),
     CONSTRAINT fk_depto_propietario FOREIGN KEY (propietario_id)
         REFERENCES propietario(id) ON DELETE RESTRICT ON UPDATE CASCADE

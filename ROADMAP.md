@@ -156,6 +156,7 @@ en la LAN (fase 5d), que sigue a testear.
 8. **Deptos inactivos en Stays** — **A testear** (v0.62.0): al traer el mes, un depto activo o pausado que en Stays no está activo pasa a Finalizado
    (y vuelve a Activo si se reactiva). Los finalizados no se liquidan en el mes abierto (aviso si tenían plata) y no aparecen en Deptos
    (filtro "Vigentes"), Propietarios ni en los selectores de depto. Los meses cerrados no cambian.
+   v0.63.0: el estado se elige a mano en Deptos → Variables; queda marcado (`estado_manual`, esquema 28) y ni Stays ni el Excel lo pisan.
 
 ## Checklist de prueba (próxima sesión)
 
