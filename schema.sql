@@ -60,8 +60,7 @@ CREATE TABLE depto (
     nombre                    TEXT    NOT NULL,   -- Hornera Lagos
     direccion                 TEXT,
     tipologia                 TEXT    CHECK (tipologia IN ('monoambiente','1 dormitorio','2 dormitorios','3 dormitorios')),
-    estado                    TEXT    NOT NULL DEFAULT 'activo'
-                              CHECK (estado IN ('potencial','proximo','activo','pausado','finalizado')),
+    estado                    TEXT    NOT NULL DEFAULT 'activo' CHECK (estado IN ('activo','inactivo')),  -- inactivo: oculto en la app
     propietario_id            INTEGER NOT NULL,
     comision_pct              REAL    NOT NULL DEFAULT 0.20 CHECK (comision_pct BETWEEN 0 AND 1),
     tipo_administracion       TEXT    NOT NULL DEFAULT 'integral',

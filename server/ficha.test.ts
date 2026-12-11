@@ -35,7 +35,7 @@ test('vencimientos: toca según periodicidad, se paga con un gasto del depto y c
   assert.deepEqual(vencimientos(db, '2026-10', '2026-10-20').map((x) => [x.codigo, x.concepto, x.vence, x.estado]),
     [['OVL', 'EPE', '2026-10-15', 'pagado'], ['OVL', 'Expensas', '2026-10-31', 'pendiente']]);
   assert.equal(vencimientos(db, '2026-10', '2026-11-01')[1].estado, 'vencido');
-  db.exec(`UPDATE depto SET estado = 'finalizado' WHERE id = 1`);
+  db.exec(`UPDATE depto SET estado = 'inactivo' WHERE id = 1`);
   assert.deepEqual(vencimientos(db, '2026-10', '2026-10-20'), []);
   assert.throws(() => vencimientos(db, '2026-13'), /Mes inválido/);
 });

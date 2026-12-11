@@ -220,7 +220,7 @@ function EditorPropuesta({ p, alCerrar }: { p: Propuesta | null; alCerrar: (guar
   const a = p.args;
   if (p.tipo === 'movimiento') {
     return <FormMovimiento abierto mes={a.mes} editando={p.accion === 'edicion' ? (a as any) : undefined} inicial={p.accion === 'alta' ? a : undefined}
-      deptos={listas.deptos.filter((d) => d.estado !== 'finalizado').map((d) => d.codigo)} cuentas={listas.cuentas} conceptos={listas.conceptos} alCerrar={alCerrar} />;
+      deptos={listas.deptos.filter((d) => d.estado === 'activo').map((d) => d.codigo)} cuentas={listas.cuentas} conceptos={listas.conceptos} alCerrar={alCerrar} />;
   }
   if (p.tipo === 'gasto_personal') {
     return <FormGastoAjeno abierto mes={String(a.fecha).slice(0, 7)} editando={p.accion === 'edicion' ? (a as any) : undefined}

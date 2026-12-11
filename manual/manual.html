@@ -650,8 +650,9 @@ para que <span class="menu">Resumen Hornera</span> muestre lo facturado completo
 <!-- ============================================================ -->
 <h1>13. Deptos</h1>
 <p>Los deptos que administra Hornera, con su propietario, dirección, comisión y estado. Se cargan al importar el Excel y se
-completan con lo que trae Stays (dirección y fotos). Arriba, el buscador y un filtro por estado: <i>Activo</i>, <i>Próximo</i>,
-<i>Potencial</i>, <i>Pausado</i> y <i>Finalizado</i>. Cada fila tiene <span class="boton">Ficha</span>, <span class="boton">Variables</span>
+completan con lo que trae Stays (dirección y fotos). Arriba, el buscador y un filtro por estado: <i>Activo</i> o <i>Inactivo</i> (arranca en Activo).
+Un depto inactivo no aparece en el resto de la app. El estado lo trae Stays al traer el mes; si se cambia en
+<span class="boton">Variables</span>, queda elegido a mano y Stays ya no lo toca. Cada fila tiene <span class="boton">Ficha</span>, <span class="boton">Variables</span>
 y <span class="boton">Historial</span> (los pagos de ese depto mes a mes).</p>
 <figure>
   <img src="img/deptos.png">
@@ -697,7 +698,7 @@ que falta y <span class="boton">Todos</span>, también lo ya pagado. Lo que falt
   <tr><td>Pendiente</td><td>Todavía no venció y no hay gasto cargado.</td></tr>
   <tr><td>Vencido</td><td>Pasó el día de vencimiento y no hay gasto cargado.</td></tr>
 </table>
-<p>Si un servicio vence el 31 y el mes tiene menos días, vence el último día del mes. Los deptos finalizados no aparecen.</p>
+<p>Si un servicio vence el 31 y el mes tiene menos días, vence el último día del mes. Los deptos inactivos no aparecen.</p>
 
 <!-- ============================================================ -->
 <h1>14. Propietarios</h1>

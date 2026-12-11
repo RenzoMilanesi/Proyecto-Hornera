@@ -72,15 +72,15 @@ test('un mes anterior al último importado no pisa los maestros; uno posterior s
   // El CBU corregido en la app lo pisa el Excel más nuevo, con aviso solo para ese propietario.
   db.exec(`UPDATE propietario SET cbu = 'alias.de.prueba' WHERE id = (SELECT propietario_id FROM depto WHERE codigo = 'OVL')`);
   const junio = importarExcel(db, comoMes('2026-06-01', '2026-07-01'));
-  assert.equal(estadoOvl(), 'pausado');
+  assert.equal(estadoOvl(), 'inactivo'); // en la app, todo lo que no es Activo queda inactivo
   assert.equal(junio.avisos.filter((a) => a.includes('el Excel cambió')).length, 1);
   assert.ok(junio.avisos.some((a) => a.includes('el Excel cambió el CBU;')));
   assert.notEqual((db.prepare(`SELECT p.cbu FROM propietario p JOIN depto d ON d.propietario_id = p.id WHERE d.codigo = 'OVL'`).get() as any).cbu, 'alias.de.prueba');
 
   // Un estado elegido a mano en la app no lo pisa el Excel.
-  db.exec(`UPDATE depto SET estado = 'finalizado', estado_manual = 1 WHERE codigo = 'OVL'`);
+  db.exec(`UPDATE depto SET estado = 'activo', estado_manual = 1 WHERE codigo = 'OVL'`);
   importarExcel(db, comoMes('2026-07-01', '2026-08-01'));
-  assert.equal(estadoOvl(), 'finalizado');
+  assert.equal(estadoOvl(), 'activo');
 });
 
 // Período abierto como el que crea "traer mes" de Stays (parámetros cualquiera).
@@ -111,7 +111,7 @@ test('no se importa encima de un período abierto que ya tiene movimientos', { s
 
 test('la moneda del propietario sale de la hoja aunque su primer depto en Propiedades no tenga hoja', { skip: sinArchivo }, () => {
   const wb = XLSX.read(readFileSync(ARCHIVO), { type: 'buffer', cellFormula: true });
-  // MIT (fila 4, finalizado, sin hoja) pasa a ser del mismo propietario que S38 (fila 9, liquida en USD).
+  // MIT (fila 4, inactivo, sin hoja) pasa a ser del mismo propietario que S38 (fila 9, liquida en USD).
   wb.Sheets.Propiedades.E4 = { ...wb.Sheets.Propiedades.E9 };
   const db = abrirDb(':memory:');
   importarExcel(db, XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer);

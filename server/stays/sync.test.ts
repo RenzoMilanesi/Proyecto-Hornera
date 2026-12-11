@@ -326,7 +326,7 @@ test('clave incorrecta o período cerrado: no se escribe nada', () => conStays(a
 
 test('alojamientos: avisa los que no coinciden con la app, completa direcciones vacías y trae las fotos', () => conStays(async (url, datos) => {
   const db = baseConAbril();
-  db.exec(`INSERT INTO depto(codigo, nombre, propietario_id, direccion, estado) VALUES ('CCC', 'Depto C', 1, NULL, 'activo'), ('DDD', 'Depto D', 1, 'Editada a mano', 'finalizado')`);
+  db.exec(`INSERT INTO depto(codigo, nombre, propietario_id, direccion, estado) VALUES ('CCC', 'Depto C', 1, NULL, 'activo'), ('DDD', 'Depto D', 1, 'Editada a mano', 'inactivo')`);
   datos.alojamientos.push({ _id: 'ld', internalName: 'DDD', status: 'active', address: { street: 'Otra', streetNumber: '1' }, _t_imagesMeta: [{}] });
   datos.alojamientos[1].status = 'hidden';
   const r = await sincronizarMes(db, crearClienteStays({ usuario: 'usuario', clave: 'clave' }, url), '2026-05');
@@ -336,22 +336,22 @@ test('alojamientos: avisa los que no coinciden con la app, completa direcciones 
   const alojamientos = r.avisos.filter((a) => a.startsWith('El alojamiento') || a.startsWith('El depto'));
   assert.deepEqual(alojamientos.sort(), [
     'El alojamiento "ZZZ" está activo en Stays pero no es un depto cargado en la app.',
-    'El depto BBB pasa a Finalizado: en Stays está "hidden".',
+    'El depto BBB pasa a Inactivo: en Stays está "hidden".',
     'El depto CCC está activo en la app pero no existe en Stays.',
     'El depto DDD tiene fotos en Stays pero no se pudo leer su dirección web.',
     'El depto DDD vuelve a Activo: está activo en Stays.',
   ]);
-  // Inactivo en Stays → Finalizado (se oculta); reactivado → Activo. Sin alojamiento en Stays no se toca.
+  // Inactivo en Stays → Inactivo (se oculta); reactivado → Activo. Sin alojamiento en Stays no se toca.
   const estados = db.prepare(`SELECT codigo, estado FROM depto ORDER BY codigo`).all().map((x: any) => `${x.codigo}: ${x.estado}`);
-  assert.deepEqual(estados, ['AAA: activo', 'BBB: finalizado', 'CCC: activo', 'DDD: activo']);
+  assert.deepEqual(estados, ['AAA: activo', 'BBB: inactivo', 'CCC: activo', 'DDD: activo']);
 
   // Elegido a mano en la app: Stays no lo cambia ni avisa, en ningún sentido.
-  db.exec(`UPDATE depto SET estado = 'finalizado', estado_manual = 1 WHERE codigo = 'AAA';
+  db.exec(`UPDATE depto SET estado = 'inactivo', estado_manual = 1 WHERE codigo = 'AAA';
            UPDATE depto SET estado = 'activo', estado_manual = 1 WHERE codigo = 'BBB'`);
   const r2 = await sincronizarMes(db, crearClienteStays({ usuario: 'usuario', clave: 'clave' }, url), '2026-05');
   assert.ok(!r2.avisos.some((a) => /AAA|BBB/.test(a)), JSON.stringify(r2.avisos));
   const manuales = db.prepare(`SELECT codigo, estado FROM depto WHERE codigo IN ('AAA', 'BBB') ORDER BY codigo`).all().map((x: any) => `${x.codigo}: ${x.estado}`);
-  assert.deepEqual(manuales, ['AAA: finalizado', 'BBB: activo']);
+  assert.deepEqual(manuales, ['AAA: inactivo', 'BBB: activo']);
   const direcciones = db.prepare(`SELECT codigo, direccion FROM depto ORDER BY codigo`).all().map((x: any) => `${x.codigo}: ${x.direccion}`);
   assert.deepEqual(direcciones, ['AAA: Calle Falsa 123 4B', 'BBB: null', 'CCC: null', 'DDD: Editada a mano']);
   // La principal primero, sin repetir y solo https.

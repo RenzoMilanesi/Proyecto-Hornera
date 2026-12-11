@@ -22,7 +22,7 @@ test('arma la liquidación del mes abierto desde la base', () => {
   db.exec(`
     INSERT INTO propietario(nombre) VALUES ('Propietario Uno');
     INSERT INTO depto(codigo, nombre, propietario_id, estado) VALUES
-      ('AAA', 'Depto A', 1, 'activo'), ('BBB', 'Depto B', 1, 'finalizado'), ('CCC', 'Depto C', 1, 'pausado');
+      ('AAA', 'Depto A', 1, 'activo'), ('BBB', 'Depto B', 1, 'inactivo'), ('CCC', 'Depto C', 1, 'inactivo');
     INSERT INTO medio_pago(stays_id, nombre, tipo_stays, moneda, descuenta_comision) VALUES ('mp', 'MP', 'mercadopago', 'ARS', 1);
     INSERT INTO reserva(codigo, depto_id, llegada, salida, huespedes, moneda, raw_json, sincronizada_en,
                         ajuste_ars, ajuste_comision_ars, excluida) VALUES
@@ -52,7 +52,9 @@ test('arma la liquidación del mes abierto desde la base', () => {
 
   db.exec(`UPDATE periodo SET usd_cotizacion = 1000 WHERE mes = '2026-05'`);
   const l = liquidarPeriodo(db, '2026-05');
-  assert.deepEqual(l.deptos.map((d) => d.codigo), ['AAA', 'CCC']); // BBB finalizado y sin nada: no aparece
+  // Inactivos: BBB sin nada no aparece ni avisa; CCC tiene un gasto, no se liquida y avisa.
+  assert.deepEqual(l.deptos.map((d) => d.codigo), ['AAA']);
+  assert.deepEqual(l.avisos.filter((x) => x.includes('inactivo')), ['CCC está inactivo y tiene reservas, movimientos o saldo en 2026-05: no se liquida.']);
   const a = l.deptos[0];
   assert.deepEqual(a.saldoAnterior, { ars: 50000, usd: 0 });
   assert.deepEqual(a.reservas.map((r) => r.codigo), ['R1']); // R2 excluida
@@ -60,9 +62,6 @@ test('arma la liquidación del mes abierto desde la base', () => {
   assert.equal(a.resultado.nochesDisponibles, 27);          // 31 − 4 bloqueadas (28 al 31)
   // Gastos directos = −(tarifa + comisiones): tarifa 10.000 + 1.000 de ajuste de comisión + USD 25 × 1000.
   assert.equal(a.resultado.gastosDirectos, -(1000000 + 100000 + 2500000));
-  const c = l.deptos[1];
-  assert.equal(c.resultado.gastosDirectos, 0);              // pausado y sin reservas: sin fee del channel manager
-  assert.deepEqual(c.resultado.saldo, { ars: -300000, usd: 0 });
   assert.deepEqual([a.reservas[0].comision_medio_ars, a.reservas[0].comision_estimada], [500000, 0]); // la de Stays, a la vista
 
   // Un pago por MP sin comisión en Stays: con el % del medio se estima y se descuenta.
@@ -127,15 +126,15 @@ test('avisa si el saldo se arrastra desde un mes que no es el anterior', () => {
   assert.ok(!liquidarPeriodo(db, '2027-01').avisos.some((a) => a.startsWith('Se arrastra')));
 });
 
-test('un depto finalizado (inactivo en Stays) no se liquida aunque tenga reservas: queda un aviso', () => {
+test('un depto inactivo no se liquida aunque tenga reservas: queda un aviso', () => {
   const db = abrirDb(':memory:');
   periodo(db, '2026-05', '2026-05-01', '2026-06-01', 'abierto', 1000);
   db.exec(`
     INSERT INTO propietario(nombre) VALUES ('Propietario Uno');
-    INSERT INTO depto(codigo, nombre, propietario_id, estado) VALUES ('AAA', 'Depto A', 1, 'activo'), ('BBB', 'Depto B', 1, 'finalizado');
+    INSERT INTO depto(codigo, nombre, propietario_id, estado) VALUES ('AAA', 'Depto A', 1, 'activo'), ('BBB', 'Depto B', 1, 'inactivo');
     INSERT INTO reserva(codigo, depto_id, llegada, salida, huespedes, moneda, raw_json, sincronizada_en) VALUES
       ('R1', 2, '2026-05-10', '2026-05-12', 2, 'ARS', '{}', 'x');`);
   const l = liquidarPeriodo(db, '2026-05');
   assert.deepEqual(l.deptos.map((d) => d.codigo), ['AAA']);
-  assert.ok(l.avisos.includes('BBB está finalizado y tiene reservas, movimientos o saldo en 2026-05: no se liquida.'), JSON.stringify(l.avisos));
+  assert.ok(l.avisos.includes('BBB está inactivo y tiene reservas, movimientos o saldo en 2026-05: no se liquida.'), JSON.stringify(l.avisos));
 });

@@ -277,7 +277,9 @@ test('una base del esquema 1 migrada queda igual que una base nueva', (t) => {
 test('una base del esquema 1 conserva sus datos al migrar', (t) => {
   const ruta = join(temporal(t), 'v1.db');
   const v1 = new DatabaseSync(ruta);
-  v1.exec(`CREATE TABLE depto (id INTEGER PRIMARY KEY, propietario_id INTEGER) STRICT; -- lo tocan las migraciones 4 → 5 y 7 → 8
+  v1.exec(`CREATE TABLE depto (id INTEGER PRIMARY KEY, codigo TEXT, nombre TEXT, direccion TEXT, tipologia TEXT, estado TEXT, propietario_id INTEGER,
+             comision_pct REAL, tipo_administracion TEXT, horas_limpieza_prom REAL, tarifa_base_override INTEGER, adicional_huesped_override INTEGER,
+             cm_fee_usd_override INTEGER, stays_listing_id TEXT, id_alquiler_argentina TEXT, id_booking TEXT, id_alohar TEXT) STRICT; -- lo tocan las migraciones 4 → 5, 7 → 8 y 28 → 29 (la rehace)
            CREATE TABLE propietario (id INTEGER PRIMARY KEY, moneda_liquidacion TEXT) STRICT; -- y la 5 → 6 (y la 12 → 13 la lee)
            CREATE TABLE reserva (id INTEGER PRIMARY KEY, sincronizada_en TEXT) STRICT; -- y la 6 → 7 (y la 21 → 22 los sellos)
            CREATE TABLE periodo (id INTEGER PRIMARY KEY, usd_cotizacion_fuente TEXT, fecha_cierre_reservas TEXT, estado TEXT, cerrado_en TEXT) STRICT; -- y la 8 → 9 (y la 13 → 14 las lee)
@@ -289,11 +291,19 @@ test('una base del esquema 1 conserva sus datos al migrar', (t) => {
            CREATE TABLE medio_pago (id INTEGER PRIMARY KEY, descuenta_comision INTEGER NOT NULL DEFAULT 0) STRICT; -- y la 23 → 24 (y su vista)
            CREATE TABLE pago (id INTEGER PRIMARY KEY, medio_pago_id INTEGER, tipo TEXT, estado TEXT, descripcion TEXT, importe INTEGER, comision INTEGER) STRICT;
            INSERT INTO auditoria VALUES (1, '2026-04-02 10:00:00', 'PC-1', 'movimiento', 1, 'alta', NULL, '{}');
-           INSERT INTO liquidacion VALUES (1, NULL, 0, 500, NULL); PRAGMA user_version = 1;`);
+           INSERT INTO propietario VALUES (1, 'ARS');
+           INSERT INTO depto(id, codigo, nombre, estado, propietario_id, comision_pct, tipo_administracion) VALUES
+             (1, 'AAA', 'Depto A', 'activo', 1, 0.2, 'integral'), (2, 'BBB', 'Depto B', 'pausado', 1, 0.2, 'integral');
+           INSERT INTO liquidacion VALUES (1, 2, 0, 500, NULL); PRAGMA user_version = 1;`);
   v1.close();
   const db = abrirDb(ruta);
   assert.deepEqual({ ...(db.prepare('SELECT saldo_final_ars, saldo_final_usd, conversion_usd FROM liquidacion').get() as any) },
     { saldo_final_ars: 500, saldo_final_usd: 0, conversion_usd: 0 });
+  // 28 → 29: todo lo que no es activo queda inactivo, y la liquidación sigue apuntando a su depto.
+  assert.deepEqual(db.prepare('SELECT codigo, estado FROM depto ORDER BY id').all().map((x: any) => `${x.codigo}: ${x.estado}`), ['AAA: activo', 'BBB: inactivo']);
+  assert.equal((db.prepare('SELECT d.codigo FROM liquidacion l JOIN depto d ON d.id = l.depto_id').get() as any).codigo, 'BBB');
+  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+  assert.equal((db.prepare('PRAGMA foreign_keys').get() as any).foreign_keys, 1);
   assert.equal((db.prepare('SELECT pc FROM auditoria').get() as any).pc, 'PC-1');
   assert.equal((db.prepare('SELECT fecha FROM auditoria').get() as any).fecha, '2026-04-02T10:00:00-03:00'); // 21 → 22
   db.close();
@@ -520,14 +530,14 @@ test('variables operativas del mes y del depto: validan, solo mes abierto y qued
     assert.deepEqual({ ...d }, { comision_pct: 0.18, tarifa_base_override: null });
 
     // Estado a mano: queda marcado como manual para que "traer mes" no lo cambie.
-    assert.equal((await enviar('deptos/1/estado', { estado: 'borrado' })).status, 400);
-    assert.equal((await enviar('deptos/9/estado', { estado: 'finalizado' })).status, 400);
-    assert.equal((await enviar('deptos/1/estado', { estado: 'finalizado' })).status, 200);
-    assert.deepEqual({ ...(db.prepare(`SELECT estado, estado_manual FROM depto WHERE id = 1`).get() as any) }, { estado: 'finalizado', estado_manual: 1 });
+    assert.equal((await enviar('deptos/1/estado', { estado: 'pausado' })).status, 400); // solo activo o inactivo
+    assert.equal((await enviar('deptos/9/estado', { estado: 'inactivo' })).status, 400);
+    assert.equal((await enviar('deptos/1/estado', { estado: 'inactivo' })).status, 200);
+    assert.deepEqual({ ...(db.prepare(`SELECT estado, estado_manual FROM depto WHERE id = 1`).get() as any) }, { estado: 'inactivo', estado_manual: 1 });
 
     const auditoria = db.prepare(`SELECT tabla, antes_json, despues_json FROM auditoria ORDER BY id`).all() as any[];
     assert.equal(auditoria.length, 4);
-    assert.deepEqual(JSON.parse(auditoria[3].despues_json), { estado: 'finalizado', estado_manual: 1 });
+    assert.deepEqual(JSON.parse(auditoria[3].despues_json), { estado: 'inactivo', estado_manual: 1 });
     assert.deepEqual(JSON.parse(auditoria[0].antes_json), { servicio_limpieza: 1, usd_descuento_pct: 0.06 });
   });
 });

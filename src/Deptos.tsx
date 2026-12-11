@@ -9,13 +9,10 @@ import { Ficha } from './Ficha.tsx';
 interface Depto { id: number; codigo: string; nombre: string; direccion: string | null; estado: string; estado_manual: number; comision_pct: number; propietario: string; fotos: string[];
   tarifa_base_override: number | null; adicional_huesped_override: number | null; cm_fee_usd_override: number | null }
 
-// Orden de la tabla y del filtro: lo operativo primero.
+// Orden de la tabla y del filtro: lo operativo primero. Inactivo = oculto en el resto de la app.
 const estados: Record<string, { label: string; color: string }> = {
   activo: { label: 'Activo', color: 'green' },
-  proximo: { label: 'Próximo', color: 'blue' },
-  potencial: { label: 'Potencial', color: 'purple' },
-  pausado: { label: 'Pausado', color: 'orange' },
-  finalizado: { label: 'Finalizado', color: 'default' },
+  inactivo: { label: 'Inactivo', color: 'default' },
 };
 const rango = (e: string) => Object.keys(estados).indexOf(e);
 
@@ -57,7 +54,7 @@ export function Deptos() {
   const [deptos, setDeptos] = useState<Depto[]>();
   const [error, setError] = useState<string>();
   const [texto, setTexto] = useState('');
-  const [estado, setEstado] = useState('vigentes'); // los finalizados (inactivos en Stays) se ven eligiéndolos
+  const [estado, setEstado] = useState('activo'); // los inactivos se ven eligiéndolos
   const [historial, setHistorial] = useState<Depto>();
   const [editando, setEditando] = useState<Depto>();
   const [ficha, setFicha] = useState<Depto>();
@@ -67,16 +64,15 @@ export function Deptos() {
   const visibles = useMemo(() => {
     const t = texto.trim().toLowerCase();
     return (deptos ?? [])
-      .filter((d) => estado === 'todos' || d.estado === estado || (estado === 'vigentes' && d.estado !== 'finalizado'))
+      .filter((d) => estado === 'todos' || d.estado === estado)
       .filter((d) => !t || [d.codigo, d.nombre, d.direccion, d.propietario].some((c) => c?.toLowerCase().includes(t)))
       .sort((a, b) => rango(a.estado) - rango(b.estado) || a.codigo.localeCompare(b.codigo));
   }, [deptos, texto, estado]);
 
   const cuenta = (e: string) => (deptos ?? []).filter((d) => d.estado === e).length;
   const opciones = [
-    { value: 'vigentes', label: `Vigentes (${(deptos?.length ?? 0) - cuenta('finalizado')})` },
+    ...Object.entries(estados).map(([e, s]) => ({ value: e, label: `${s.label} (${cuenta(e)})` })),
     { value: 'todos', label: `Todos (${deptos?.length ?? 0})` },
-    ...Object.entries(estados).filter(([e]) => cuenta(e) > 0).map(([e, s]) => ({ value: e, label: `${s.label} (${cuenta(e)})` })),
   ];
 
   if (error) return <Alert type="error" title={error} />;
@@ -153,7 +149,7 @@ function VariablesDepto({ depto, alCerrar }: { depto?: Depto; alCerrar: (guardad
         <Typography.Paragraph type="secondary" style={{ margin: '0 0 8px' }}>
           {depto?.estado_manual
             ? 'Elegido a mano: al traer el mes, Stays ya no lo cambia.'
-            : 'Lo actualiza "traer mes" según Stays. Si lo cambiás acá, queda a mano y Stays ya no lo toca. Finalizado lo oculta en la app.'}
+            : 'Lo actualiza "traer mes" según Stays. Si lo cambiás acá, queda a mano y Stays ya no lo toca. Inactivo lo oculta en la app.'}
         </Typography.Paragraph>
         <Row gutter={12}>
           <Col span={12}>

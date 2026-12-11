@@ -183,7 +183,7 @@ function AccionConsumos({ accion, consumos, detalle, alCerrar }: {
         setCodigos([
           { value: 'INT', label: 'INT · Hornera' },
           ...Object.entries(NOMBRES).map(([c, n]) => ({ value: c, label: `${c} · ${n} (personal)` })),
-          ...ds.filter((d) => d.estado !== 'finalizado').map((d) => ({ value: d.codigo, label: `${d.codigo} · ${d.nombre}` })),
+          ...ds.filter((d) => d.estado === 'activo').map((d) => ({ value: d.codigo, label: `${d.codigo} · ${d.nombre}` })),
         ]);
         setConceptos(cs.map((c) => c.nombre));
       }, (e) => setError(String(e)));

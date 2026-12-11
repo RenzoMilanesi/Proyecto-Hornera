@@ -425,6 +425,44 @@ LEFT JOIN (SELECT cuenta_id, MIN(fecha) AS desde FROM movimiento
    CREATE INDEX ix_envio_mail_mes ON envio_mail(mes, propietario_id);`,
   // 27 → 28: estado del depto elegido a mano (Stays no lo pisa).
   `ALTER TABLE depto ADD COLUMN estado_manual INTEGER NOT NULL DEFAULT 0 CHECK (estado_manual IN (0, 1));`,
+  // 28 → 29: el depto queda activo o inactivo (potencial, próximo, pausado y finalizado pasan a inactivo).
+  // SQLite no cambia un CHECK: se rehace la tabla (abrirDb apaga las claves foráneas mientras migra).
+  `CREATE TABLE depto_nueva (
+       id                        INTEGER PRIMARY KEY,
+       codigo                    TEXT    NOT NULL,
+       nombre                    TEXT    NOT NULL,
+       direccion                 TEXT,
+       tipologia                 TEXT    CHECK (tipologia IN ('monoambiente','1 dormitorio','2 dormitorios','3 dormitorios')),
+       estado                    TEXT    NOT NULL DEFAULT 'activo' CHECK (estado IN ('activo','inactivo')),
+       propietario_id            INTEGER NOT NULL,
+       comision_pct              REAL    NOT NULL DEFAULT 0.20 CHECK (comision_pct BETWEEN 0 AND 1),
+       tipo_administracion       TEXT    NOT NULL DEFAULT 'integral',
+       horas_limpieza_prom       REAL,
+       tarifa_base_override      INTEGER,
+       adicional_huesped_override INTEGER,
+       cm_fee_usd_override       INTEGER,
+       stays_listing_id          TEXT,
+       id_alquiler_argentina     TEXT,
+       id_booking                TEXT,
+       id_alohar                 TEXT,
+       fotos                     TEXT    CHECK (fotos IS NULL OR json_valid(fotos)),
+       notas                     TEXT,
+       estado_manual             INTEGER NOT NULL DEFAULT 0 CHECK (estado_manual IN (0, 1)),
+       CONSTRAINT uq_depto_codigo UNIQUE (codigo),
+       CONSTRAINT fk_depto_propietario FOREIGN KEY (propietario_id)
+           REFERENCES propietario(id) ON DELETE RESTRICT ON UPDATE CASCADE
+   ) STRICT;
+   INSERT INTO depto_nueva(id, codigo, nombre, direccion, tipologia, estado, propietario_id, comision_pct, tipo_administracion,
+     horas_limpieza_prom, tarifa_base_override, adicional_huesped_override, cm_fee_usd_override, stays_listing_id,
+     id_alquiler_argentina, id_booking, id_alohar, fotos, notas, estado_manual)
+   SELECT id, codigo, nombre, direccion, tipologia, IIF(estado = 'activo', 'activo', 'inactivo'), propietario_id, comision_pct,
+     tipo_administracion, horas_limpieza_prom, tarifa_base_override, adicional_huesped_override, cm_fee_usd_override,
+     stays_listing_id, id_alquiler_argentina, id_booking, id_alohar, fotos, notas, estado_manual FROM depto;
+   DROP TABLE depto;
+   PRAGMA legacy_alter_table = ON; -- renombra sin revalidar vistas y triggers: nada apunta a depto_nueva
+   ALTER TABLE depto_nueva RENAME TO depto;
+   PRAGMA legacy_alter_table = OFF;
+   CREATE INDEX ix_depto_propietario ON depto(propietario_id);`,
 ];
 export const VERSION_ESQUEMA = MIGRACIONES.length + 1;
 
@@ -437,14 +475,18 @@ export function abrirDb(ruta: string): DatabaseSync {
   }
   if (version < VERSION_ESQUEMA) {
     const cambios = version === 0 ? readFileSync(SCHEMA, 'utf8') : MIGRACIONES.slice(version - 1).join('\n');
-    db.exec('BEGIN');
+    // Sin claves foráneas mientras migra (rehacer una tabla la borra); al final se controlan todas.
+    db.exec('PRAGMA foreign_keys = OFF; BEGIN');
     try {
       db.exec(`${cambios}; PRAGMA user_version = ${VERSION_ESQUEMA};`);
+      if (db.prepare('PRAGMA foreign_key_check').get()) throw new Error('La migración dejó referencias rotas.');
       db.exec('COMMIT');
     } catch (e) {
       if (db.isTransaction) db.exec('ROLLBACK'); // la base queda como estaba
       db.close();
       throw e;
+    } finally {
+      if (db.isOpen) db.exec('PRAGMA foreign_keys = ON');
     }
   }
   return db;

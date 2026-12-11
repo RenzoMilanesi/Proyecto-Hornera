@@ -33,7 +33,8 @@ const CERO: Importe = { ars: 0, usd: 0 };
 
 const DIA = 86_400_000;
 const CODIGOS_NO_DEPTO = new Set(['HOR', 'INT', 'CAN', 'PRUE']); // INT = gasto/ingreso de la empresa
-const ESTADOS = new Set(['potencial', 'proximo', 'activo', 'pausado', 'finalizado']);
+// Estados de la hoja Propiedades: en la app solo Activo queda activo; el resto, inactivo (oculto).
+const ESTADOS = new Set(['potencial', 'proximo', 'activo', 'pausado', 'finalizado', 'inactivo']);
 const TIPOLOGIAS = new Set(['monoambiente', '1 dormitorio', '2 dormitorios', '3 dormitorios']);
 const CATEGORIAS = new Set(['RM', 'RI', 'CF', 'EX']);
 
@@ -196,7 +197,7 @@ export function importarExcel(db: DatabaseSync, contenido: Buffer, ahora = new D
     const cambiarPropietario = db.prepare(`
       UPDATE propietario SET documento = ?, cuit = ?, categoria_fiscal = ?, cbu = ?, es_hornera = ?, mails = ? WHERE id = ?`);
     // La moneda de liquidación sale solo de las hojas de depto (fila "Cambio moneda"): un depto
-    // sin hoja (finalizado, pausado) no sabe en qué moneda liquida su propietario.
+    // sin hoja (inactivo) no sabe en qué moneda liquida su propietario.
     const cambiarMoneda = db.prepare('UPDATE propietario SET moneda_liquidacion = ?, comision_cobro_usd_pct = ? WHERE id = ?');
     // CBU, mails y moneda también se editan en la app; el Excel gana, pero se avisa lo que cambió.
     const deCobro = db.prepare('SELECT cbu, mails, moneda_liquidacion FROM propietario WHERE id = ?');
@@ -268,7 +269,7 @@ export function importarExcel(db: DatabaseSync, contenido: Buffer, ahora = new D
       const comision = props[`F${f}`]?.v;
       altaDepto.run(
         codigo, txt(props, `B${f}`) || codigo, txt(props, `D${f}`) || null, TIPOLOGIAS.has(tipologia) ? tipologia : null,
-        ESTADOS.has(estado) ? estado : 'activo', prop.id, typeof comision === 'number' ? comision : 0.2,
+        ESTADOS.has(estado) && estado !== 'activo' ? 'inactivo' : 'activo', prop.id, typeof comision === 'number' ? comision : 0.2,
         txt(props, `G${f}`).toLowerCase() || 'integral', props[`J${f}`]?.v && typeof props[`J${f}`].v === 'number' ? props[`J${f}`].v : null,
         txt(props, `R${f}`) || null, txt(props, `S${f}`) || null, txt(props, `T${f}`) || null, actualizar,
       );

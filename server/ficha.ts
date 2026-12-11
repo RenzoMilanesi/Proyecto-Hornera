@@ -121,7 +121,7 @@ export function vencimientos(db: DatabaseSync, mes: string, hoy = new Date().toL
            EXISTS (SELECT 1 FROM movimiento mv WHERE mv.depto_id = s.depto_id AND mv.concepto_id = s.concepto_id
                    AND mv.tipo = 'gasto' AND mv.estado = 'vigente' AND substr(mv.fecha, 1, 7) = ?) AS pagado
     FROM depto_servicio s JOIN depto d ON d.id = s.depto_id JOIN concepto c ON c.id = s.concepto_id
-    WHERE s.paga = 'hornera' AND s.dia IS NOT NULL AND d.estado <> 'finalizado'`).all(mes) as
+    WHERE s.paga = 'hornera' AND s.dia IS NOT NULL AND d.estado = 'activo'`).all(mes) as
     { servicio_id: number; depto_id: number; codigo: string; depto: string; concepto: string; cuenta: string | null; dia: number; cada_meses: number; mes_desde: number; pagado: number }[];
   return filas
     .filter((f) => (((m - f.mes_desde) % f.cada_meses) + f.cada_meses) % f.cada_meses === 0)

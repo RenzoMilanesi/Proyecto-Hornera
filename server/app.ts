@@ -321,7 +321,7 @@ export function crearApp(db: DatabaseSync, version: string, opciones: { credenci
     const d = db.prepare('SELECT id, estado, estado_manual FROM depto WHERE id = ?').get(Number(req.params.id)) as any;
     if (!d) throw new Error('No existe el depto');
     const estado = (req.body ?? {}).estado;
-    if (!['potencial', 'proximo', 'activo', 'pausado', 'finalizado'].includes(estado)) throw new Error('Estado de depto desconocido');
+    if (estado !== 'activo' && estado !== 'inactivo') throw new Error('Estado de depto desconocido');
     db.prepare('UPDATE depto SET estado = ?, estado_manual = 1 WHERE id = ?').run(estado, d.id);
     auditar(db, 'depto', d.id, 'modificacion', { estado: d.estado, estado_manual: d.estado_manual }, { estado, estado_manual: 1 });
     return { estado };

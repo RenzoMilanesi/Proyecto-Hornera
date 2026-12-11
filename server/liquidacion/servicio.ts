@@ -116,18 +116,17 @@ export function liquidarPeriodo(db: DatabaseSync, mes: string): LiquidacionPerio
     const iniciales = movimientos.filter((m) => m.tipo === 'saldo_inicial');
     const saldoAnterior = iniciales.length ? iniciales.reduce(sumar, CERO) : (saldos.get(d.id) ?? CERO);
     const conMovimiento = movimientos.length > 0 || saldoAnterior.ars !== 0 || saldoAnterior.usd !== 0;
-    // Finalizado (o inactivo en Stays, ver stays/sync.ts): oculto siempre, aunque tenga plata; se avisa.
+    // Inactivo (como en Stays, ver stays/sync.ts, o a mano): oculto siempre, aunque tenga plata; se avisa.
     // Los meses cerrados no pasan por acá (liquidacionGuardada): su historia no cambia.
-    if (d.estado === 'finalizado') {
-      if (reservas.length || conMovimiento) avisos.push(`${d.codigo} está finalizado y tiene reservas, movimientos o saldo en ${mes}: no se liquida.`);
+    if (d.estado !== 'activo') {
+      if (reservas.length || conMovimiento) avisos.push(`${d.codigo} está inactivo y tiene reservas, movimientos o saldo en ${mes}: no se liquida.`);
       continue;
     }
-    if (d.estado !== 'activo' && reservas.length === 0 && !conMovimiento) continue;
 
-    // Comisiones: fee del channel manager (deptos activos o con reservas) + las cargadas a mano en
+    // Comisiones: fee del channel manager (todo depto activo) + las cargadas a mano en
     // las reservas que LLEGAN en el período: una reserva que cruza de mes aparece en los dos y su
     // comisión se cobra una sola vez. ponytail: sin % automático por plataforma (DECISIONES).
-    const fee = d.estado === 'activo' || reservas.length ? (d.cm_fee_usd_override ?? p.cm_fee_usd) : 0;
+    const fee = d.cm_fee_usd_override ?? p.cm_fee_usd;
     const comisionDe = (x: any): Importe => (x.llegada >= p.fecha_inicio && x.llegada < p.fecha_cierre_reservas
       ? { ars: x.ajuste_comision_ars, usd: x.ajuste_comision_usd } : CERO);
     const comisiones = reservas.reduce((s, x) => sumar(s, comisionDe(x)), { ars: 0, usd: fee });
