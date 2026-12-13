@@ -5,6 +5,8 @@ import type * as ia from 'asistente-ia';
 import { abrirDb } from './db.ts';
 import { arrancarBot, clienteTelegram, ErrorTelegram, procesarUpdate, reintentar, type DepsBot, type Telegram, type Update } from './telegram.ts';
 import { adjuntoDe } from './adjuntos.ts';
+import { crearApp } from './app.ts';
+import type { AddressInfo } from 'node:net';
 
 function base() {
   const db = abrirDb(':memory:');
@@ -26,11 +28,14 @@ function telegramFalso() {
   const cola: (Update[] | Error)[] = [];
   const tg: Telegram = {
     traer: async (_offset, senal) => {
-      const x = cola.shift();
+      // Espera larga: hasta que haya algo en la cola o se corte.
+      while (!cola.length) {
+        if (senal?.aborted) throw new Error('cortado');
+        await new Promise((ok) => setTimeout(ok, 2));
+      }
+      const x = cola.shift()!;
       if (x instanceof Error) throw x;
-      if (x) return x;
-      await new Promise((_, no) => senal?.addEventListener('abort', () => no(new Error('cortado')))); // espera larga
-      return [];
+      return x;
     },
     enviar: async (chat, texto) => { enviados.push({ chat, texto }); },
     foto: async () => JPG,
@@ -233,4 +238,56 @@ test('cliente de Telegram: pide con offset y espera larga, baja la foto y traduc
   assert.equal(pedidos[2].url, 'https://api.telegram.org/file/bot123:abc/photos/f.jpg');
   await assert.rejects(tg.yo(), (e) => e instanceof ErrorTelegram && e.codigo === 401 && /token/.test(e.message));
   await assert.rejects(tg.enviar(1, 'hola'), (e) => e instanceof ErrorTelegram && e.codigo === 409 && /otra PC/.test(e.message));
+});
+
+test('API: el token se valida con Telegram antes de guardarlo; contactos, mensajes del mes y reintento', async () => {
+  const db = base();
+  let guardado: string | null = null;
+  const t = telegramFalso();
+  const tokenMalo = '999:' + 'x'.repeat(35);
+  const cliente = (token: string): Telegram => ({ ...t.tg, yo: async () => { if (token === tokenMalo) throw new ErrorTelegram(401, 'Telegram no reconoce el token'); return '@bot_prueba'; } });
+  let caida = true;
+  const clienteIa: ia.ClienteIa = { create: async (p) => { if (caida) throw new Error('sin conexión'); return iaFalsa([{ gastos: [gasto('AAA', 700)], pregunta: null }]).cliente.create(p); } };
+  const server = crearApp(db, '0.0.0', { clienteIa, telegram: { token: { leer: () => guardado, guardar: (x) => { guardado = x; } }, cliente } }).listen(0);
+  try {
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/telegram`;
+    const json = { 'Content-Type': 'application/json' };
+    const pedir = async (ruta: string, metodo = 'GET', cuerpo?: unknown) => {
+      const r = await fetch(url + ruta, { method: metodo, headers: json, body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo) });
+      return { status: r.status, cuerpo: await r.json() as any };
+    };
+    assert.deepEqual((await pedir('')).cuerpo, { configurado: false, bot: null, estado: 'detenido', error: null, ultimo_mensaje: null, ia: true });
+    assert.match((await pedir('/token', 'PUT', { token: 'cualquier cosa' })).cuerpo.error, /no parece el token/);
+    assert.match((await pedir('/token', 'PUT', { token: tokenMalo })).cuerpo.error, /no reconoce/);
+    assert.equal(guardado, null);
+    const token = '123:' + 'a'.repeat(35);
+    assert.deepEqual((await pedir('/token', 'PUT', { token })).cuerpo, { bot: '@bot_prueba' });
+    assert.equal(guardado, token);
+    assert.equal((await pedir('')).cuerpo.estado, 'andando');
+
+    // Llega un mensaje de alguien nuevo: pendiente; se autoriza desde la app y queda en la auditoría.
+    t.cola.push([mensaje('hola', {}, 77)]);
+    for (let i = 0; i < 100 && !db.prepare('SELECT 1 FROM contacto_telegram').get(); i++) await new Promise((ok) => setTimeout(ok, 5));
+    assert.deepEqual((await pedir('/contactos')).cuerpo.map((c: any) => [c.id, c.estado]), [[77, 'pendiente']]);
+    assert.equal((await pedir('/contactos/77', 'PUT', { estado: 'jefe' })).status, 400);
+    await pedir('/contactos/77', 'PUT', { estado: 'autorizado' });
+    assert.equal((db.prepare(`SELECT count(*) n FROM auditoria WHERE tabla = 'contacto_telegram'`).get() as { n: number }).n, 1);
+
+    // Con la IA caída queda en error; reintentar lo carga y la lista del mes muestra el gasto.
+    t.cola.push([mensaje('pagué 700 en AAA', {}, 77)]);
+    for (let i = 0; i < 100 && (db.prepare('SELECT count(*) n FROM mensaje_telegram').get() as { n: number }).n < 2; i++) await new Promise((ok) => setTimeout(ok, 5));
+    const mes = (await pedir(`/mensajes?mes=${new Date().toISOString().slice(0, 7)}`)).cuerpo;
+    assert.deepEqual(mes.map((m: any) => m.estado), ['error', 'ignorado']);
+    caida = false;
+    assert.deepEqual((await pedir(`/mensajes/${mes[0].id}/reintentar`, 'POST')).cuerpo, { estado: 'cargado', error: null });
+    const [cargado] = (await pedir(`/mensajes?mes=${new Date().toISOString().slice(0, 7)}`)).cuerpo;
+    assert.equal(cargado.movimientos.length, 1);
+    assert.equal((await pedir('/mensajes?mes=12-2026')).status, 400);
+
+    await pedir('/token', 'DELETE');
+    assert.equal(guardado, null);
+    assert.equal((await pedir('')).cuerpo.estado, 'detenido');
+  } finally {
+    server.close();
+  }
 });

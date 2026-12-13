@@ -49,6 +49,7 @@ const TIPOS: Record<string, string> = {
   gasto_ajeno: 'Gasto personal', liquidacion: 'Saldado por fuera', terminal: 'Terminal', depto_clave: 'Clave del depto',
   depto_servicio: 'Servicio del depto', depto_contacto: 'Contacto del depto', liquidacion_limpieza: 'Limpieza',
   tarea_limpieza: 'Horas de limpieza', configuracion: 'Configuración', tarjeta: 'Resumen de tarjeta',
+  telegram: 'Bot de Telegram', contacto_telegram: 'Contacto de Telegram',
 };
 const ACCIONES: Record<Accion, string> = {
   alta: 'Alta', modificacion: 'Modificación', anulacion: 'Anulación', cierre: 'Cierre', reapertura: 'Reapertura', importacion: 'Importación',
@@ -125,6 +126,7 @@ const REFERENCIA = `CASE a.tabla
       WHEN 'depto_clave' THEN (SELECT d.codigo || ' · ' || k.nombre FROM depto_clave k JOIN depto d ON d.id = k.depto_id WHERE k.id = a.registro_id)
       WHEN 'comprobante' THEN (SELECT d.codigo FROM comprobante c JOIN depto d ON d.id = c.depto_id WHERE c.id = a.registro_id)
       WHEN 'terminal' THEN (SELECT nombre FROM terminal WHERE id = a.registro_id)
+      WHEN 'contacto_telegram' THEN (SELECT nombre FROM contacto_telegram WHERE id = a.registro_id)
       WHEN 'liquidacion_limpieza' THEN (SELECT strftime('%d/%m', desde) || '–' || strftime('%d/%m/%Y', hasta) FROM liquidacion_limpieza WHERE id = a.registro_id)
     END AS referencia`;
 

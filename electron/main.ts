@@ -3,11 +3,11 @@
 // En desarrollo, Vite corre como middleware del mismo Express (un solo puerto, con HMR).
 import { app, BrowserWindow, dialog, Menu, net, safeStorage, session, shell, Tray } from 'electron';
 import express from 'express';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { abrirDb } from '../server/db.ts';
-import { crearApp, type AlmacenCredenciales, type GeneradorPdf } from '../server/app.ts';
+import { crearApp, type AlmacenCredenciales, type GeneradorPdf, type OpcionesTelegram } from '../server/app.ts';
 import type { AlmacenClaveIa } from '../server/ia/asistente.ts';
 import { almacenClave } from 'asistente-ia';
 import type { Mailer } from '../server/mails.ts';
@@ -134,6 +134,27 @@ function almacenClaves(): AlmacenClaves {
 // API key de Anthropic del asistente (plan 061), cifrada igual que la de Stays: fuera de la base y de los backups.
 const almacenClaveIa = (): AlmacenClaveIa => almacenClave(join(app.getPath('userData'), 'anthropic.key'), safeStorage);
 
+// Token del bot de gastos por Telegram (plan 086), cifrado como la key de Anthropic: fuera de la base y de los backups.
+function tokenTelegram(): OpcionesTelegram['token'] {
+  const ruta = join(app.getPath('userData'), 'telegram.key');
+  return {
+    leer() {
+      if (!existsSync(ruta)) return null;
+      try {
+        return safeStorage.decryptString(readFileSync(ruta));
+      } catch (e) {
+        console.error('No se pudo leer el token de Telegram:', e);
+        return null;
+      }
+    },
+    guardar(t) {
+      if (t == null) { rmSync(ruta, { force: true }); return; }
+      if (!safeStorage.isEncryptionAvailable()) throw new Error('Windows no permite cifrar el token en esta PC.');
+      writeFileSync(ruta, safeStorage.encryptString(t));
+    },
+  };
+}
+
 // Cuenta de Gmail de los mails a propietarios (plan 084): usuario + contraseña de aplicación, cifrados como la key de Anthropic.
 function mailer(): Mailer {
   const ruta = join(app.getPath('userData'), 'gmail.key');
@@ -202,7 +223,7 @@ async function iniciarServidor() {
     // Sin --oculto: tras restaurar (abierta desde la bandeja) la ventana tiene que volver a verse.
     reiniciar: () => { app.relaunch({ args: process.argv.slice(1).filter((a) => a !== '--oculto') }); app.quit(); },
   };
-  const api = crearApp(db, app.getVersion(), { credenciales: almacenCredenciales(), claves: almacenClaves(), pdf: generadorPdf(ORIGEN_LOCAL), desarrollo: !app.isPackaged, carpetaBackups, sistema, claveIa: almacenClaveIa(), mail: mailer() });
+  const api = crearApp(db, app.getVersion(), { credenciales: almacenCredenciales(), claves: almacenClaves(), pdf: generadorPdf(ORIGEN_LOCAL), desarrollo: !app.isPackaged, carpetaBackups, sistema, claveIa: almacenClaveIa(), mail: mailer(), telegram: { token: tokenTelegram() } });
   const http = createServer(api);
 
   if (app.isPackaged) {
