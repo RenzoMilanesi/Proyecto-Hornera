@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as XLSX from 'xlsx';
 import { abrirDb } from '../db.ts';
-import { importarGastos } from './gastos.ts';
+import { cargarGasto, contextoGastos, importarGastos } from './gastos.ts';
 import { crearMovimiento, editarMovimiento } from '../movimientos.ts';
 import { editarGastoAjeno } from '../gastosAjenos.ts';
 
@@ -110,4 +110,23 @@ test('reimportar anula los gastos ajenos que una versión anterior cargó a Horn
     { origen: 'gastos:V1:1', estado: 'anulado' }, { origen: 'gastos:V2:1', estado: 'anulado' }, { origen: 'gastos:V3:1', estado: 'vigente' },
   ]);
   assert.equal(importarGastos(db, excel([[d('2026-10-06'), '10:00', 'Uno', 'CAY', 'ropa', 1500, 'V1', '']])).anulados, 0);
+});
+
+test('cargarGasto: un gasto suelto (el del bot de Telegram) con las mismas reglas que el Excel', () => {
+  const db = base();
+  const ctx = contextoGastos(db);
+  const g = { fecha: '2026-10-05', codigo: ' aaa ', descripcion: 'plomero', monto: 1_200_000, origen: 'telegram:1:10:1' };
+  const c = cargarGasto(db, g, ctx);
+  assert.equal(c.resultado, 'importado');
+  const m = db.prepare('SELECT importe_ars, detalle, origen FROM movimiento WHERE id = ?').get(c.movimientoId!) as Record<string, unknown>;
+  assert.deepEqual({ ...m }, { importe_ars: -1_200_000, detalle: 'plomero', origen: 'telegram:1:10:1' });
+  assert.equal(cargarGasto(db, g, ctx).resultado, 'repetido');
+  assert.equal(cargarGasto(db, { ...g, codigo: 'CASA', origen: 'telegram:1:11:1' }, ctx).resultado, 'ajeno');
+  assert.equal(cargarGasto(db, { ...g, fecha: '2026-09-30', origen: 'telegram:1:12:1' }, ctx).resultado, 'anterior');
+  const futuro = cargarGasto(db, { ...g, fecha: '2026-11-02', origen: 'telegram:1:13:1' }, ctx);
+  assert.equal(futuro.resultado, 'rechazado');
+  assert.match(futuro.avisos[0], /no es de un mes abierto/);
+  const sinMonto = cargarGasto(db, { ...g, monto: 0, origen: 'telegram:1:14:1' }, ctx);
+  assert.deepEqual([sinMonto.resultado, sinMonto.avisos.length], ['rechazado', 1]);
+  assert.equal(cargarGasto(db, { ...g, codigo: 'ZZZ', origen: 'telegram:1:15:1' }, ctx).desconocido, 'ZZZ');
 });
