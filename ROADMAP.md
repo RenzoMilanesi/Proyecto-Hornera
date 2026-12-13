@@ -163,6 +163,7 @@ en la LAN (fase 5d), que sigue a testear.
    v0.65.2: `cargarGasto` sale del importador. v0.66.0: tablas `contacto_telegram` y `mensaje_telegram` (esquema 30).
    v0.66.1: el bot (`server/telegram.ts`): Telegram por long polling, Claude Haiku con salida estructurada, autorizados, preguntas y reintento.
    v0.67.0: arranca solo en la PC servidor si hay token (cifrado en `telegram.key`); rutas `/api/telegram/*` (token validado con Telegram, contactos, mensajes del mes, reintentar).
+   v0.68.0: pantalla Herramientas → "Gastos por Telegram" (estado del bot, configurar el token, autorizar o bloquear contactos, mensajes del mes con "Reintentar").
 
 ## Checklist de prueba (próxima sesión)
 
