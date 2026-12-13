@@ -45,9 +45,7 @@ export function vincularAdjunto(db: DatabaseSync, movimientoId: number, adjuntoI
 }
 
 // Los sueltos de más de 30 días: subidos al asistente y nunca confirmados, o reemplazados.
-// La foto de un mensaje de Telegram que no se pudo cargar queda: es lo que se reintenta (plan 086).
 export function purgarAdjuntos(db: DatabaseSync, ahora = new Date()) {
-  return Number(db.prepare(`DELETE FROM adjunto WHERE movimiento_id IS NULL AND creado_en < ?
-    AND id NOT IN (SELECT adjunto_id FROM mensaje_telegram WHERE adjunto_id IS NOT NULL AND estado IN ('error', 'pregunta', 'rechazado'))`)
+  return Number(db.prepare('DELETE FROM adjunto WHERE movimiento_id IS NULL AND creado_en < ?')
     .run(sello(new Date(ahora.getTime() - 30 * 864e5))).changes);
 }

@@ -158,13 +158,7 @@ en la LAN (fase 5d), que sigue a testear.
    (aviso si tenían plata) y no aparecen en Deptos (filtro "Activo"), Propietarios, vencimientos ni en los selectores de depto. Los meses cerrados no cambian.
    Antes: v0.62.0 (Finalizado al estar inactivo en Stays) y v0.63.0 (estado a mano, `estado_manual`).
 9. **Filtros estilo Excel en las listas** — **A testear** (v0.65.0; v0.65.1: también Detalle en Movimientos): clic en el título ordena; el embudo de las columnas de categorías filtra tildando varios valores (`src/columnas.ts`). Reemplaza los desplegables de filtro de arriba; el filtro sigue al cambiar de mes y los totales al pie suman lo filtrado (en Historial pasaron de arriba al pie).
-10. **Gastos por Telegram** — **A testear** con un bot real (`GUIA-PRUEBAS.md` §11) ([plan 086](plans/086-gastos-por-telegram.md)): los chicos mandan el gasto en texto libre (y la foto) a un bot de Telegram;
-   Hornera lo interpreta con IA y lo carga con las reglas del Excel de gastos varios. Reemplaza al bot de WhatsApp que escribe en el Excel viejo.
-   v0.65.2: `cargarGasto` sale del importador. v0.66.0: tablas `contacto_telegram` y `mensaje_telegram` (esquema 30).
-   v0.66.1: el bot (`server/telegram.ts`): Telegram por long polling, Claude Haiku con salida estructurada, autorizados, preguntas y reintento.
-   v0.67.0: arranca solo en la PC servidor si hay token (cifrado en `telegram.key`); rutas `/api/telegram/*` (token validado con Telegram, contactos, mensajes del mes, reintentar).
-   v0.68.0: pantalla Herramientas → "Gastos por Telegram" (estado del bot, configurar el token, autorizar o bloquear contactos, mensajes del mes con "Reintentar").
-   v0.68.1: la pantalla abre el mes en hora local, "Reintentar" no contesta dos veces y la foto de un mensaje rechazado se conserva (plan 087).
+10. **Gastos por Telegram** — **Descartado** (v0.68.2): se sigue usando WhatsApp. Se revirtió todo lo de v0.66.0 a v0.68.1 (bot, tablas, pantalla, docs); queda solo el refactor de v0.65.2 (`cargarGasto` fuera del importador de gastos).
 
 ## Checklist de prueba (próxima sesión)
 

@@ -242,25 +242,6 @@ Antes, una vez: en la cuenta de Gmail de la oficina activar la **verificación e
 
 ---
 
-## 11. Gastos por Telegram — en la carpeta de prueba, con un bot de prueba
-Usar un bot creado solo para probar (Telegram deja leer cada bot desde una sola PC; el de la oficina, después).
-1. Con la API key de Anthropic cargada (sección 10), *Herramientas → Gastos por Telegram → Configurar bot*: pegar
-   el token que da @BotFather. Un token inventado da error y no se guarda. Con el bueno, el bot aparece **andando**.
-2. Desde el celular, escribirle *"hola"* al bot: contesta que falta que te habiliten, y en **Contactos** aparecés
-   **pendiente**. **Autorizar**.
-3. Mandar *"pagué 5000 de limpieza de vidrios en <un depto de la base de prueba>"*: contesta **Anotado** con el
-   importe, el depto y el mes, y el gasto está en Movimientos (y en la Auditoría).
-4. Mandar *"pagué 3000 al cerrajero"* (sin depto): pregunta de qué depto es; contestar solo el código → **Anotado**.
-5. Mandar la foto de un ticket con el depto en el texto: en Movimientos, el 📎 del gasto abre la foto.
-6. Un gasto de casa (*"gas de casa 2000"*) → **Anotado en gastos personales**, en *Hornera → Gastos personales*.
-7. Mandar dos veces lo mismo no duplica nada; un gasto con fecha de un mes cerrado → **No lo anoté**.
-8. Cortar internet de la PC, mandar un gasto y volver a conectar: entra solo (Telegram lo guarda hasta 24 h).
-9. Borrar la API key del asistente un momento y mandar un gasto: queda en **error**; cargarla de nuevo y
-   **Reintentar** → entra y el bot contesta **Anotado**.
-10. Abrir la misma Hornera de prueba con el mismo bot en otra PC: una de las dos dice que el bot está abierto en otra PC.
-
----
-
 ## Cómo reportar un problema
 Anotar para cada cosa rara:
 - **Versión** (abajo a la izquierda) y **pantalla**.

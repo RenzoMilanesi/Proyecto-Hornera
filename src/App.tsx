@@ -6,7 +6,6 @@ import { Stays } from './Stays.tsx';
 import { Liquidacion } from './Liquidacion.tsx';
 import { Movimientos } from './Movimientos.tsx';
 import { GastosAjenos } from './GastosAjenos.tsx';
-import { Telegram } from './Telegram.tsx';
 import { Tarjetas } from './Tarjetas.tsx';
 import { Limpieza } from './Limpieza.tsx';
 import { Cuentas } from './Cuentas.tsx';
@@ -45,7 +44,6 @@ const secciones = {
   propietarios: { grupo: 'Datos/Propiedades', titulo: 'Propietarios', ayuda: 'Dueños de los deptos y en qué moneda se les liquida.', vista: <Propietarios /> },
   stays: { grupo: 'Herramientas', titulo: 'Stays', ayuda: 'Trae reservas y pagos del mes desde Stays.', vista: <Stays /> },
   importar: { grupo: 'Herramientas', titulo: 'Importar Excel', ayuda: 'Carga un mes desde el Google Sheet de liquidaciones, o los gastos varios del mes abierto.', vista: <Importar /> },
-  telegram: { grupo: 'Herramientas', titulo: 'Gastos por Telegram', ayuda: 'El bot al que los chicos mandan los gastos: quién puede cargar y lo que llegó en el mes.', vista: <Telegram /> },
   auditoria: { grupo: 'Herramientas', titulo: 'Auditoría', ayuda: 'Quién cambió qué en el mes: cada PC, con lo que cambió.', vista: <Auditoria /> },
   terminales: { grupo: 'Herramientas', titulo: 'Terminales', ayuda: 'Otras PCs de la oficina conectadas a esta.', vista: <Terminales /> }, // solo en la PC servidor
   asistente: { grupo: 'Herramientas', titulo: 'Asistente', ayuda: 'API key de Anthropic y modelo del asistente con IA.', vista: <ConfigAsistente /> }, // solo en la PC servidor

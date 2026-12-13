@@ -124,14 +124,3 @@ test('comprobante: se sube suelto, se vincula al guardar, se reemplaza o se quit
   assert.equal(purgarAdjuntos(db), 0);
   assert.equal(purgarAdjuntos(db, new Date(Date.now() + 31 * 864e5)), 2);
 });
-
-test('la foto de un mensaje de Telegram sin cargar no se purga; cargado o ignorado, sí (planes 086 y 087)', async () => {
-  const { guardarAdjunto, purgarAdjuntos } = await import('./adjuntos.ts');
-  const db = base();
-  const foto = () => guardarAdjunto(db, 'foto.jpg', Buffer.from([0xff, 0xd8, 0xff, 0xe0]));
-  db.prepare(`INSERT INTO contacto_telegram(id, nombre, estado, creado_en) VALUES (5, 'Contacto Prueba', 'autorizado', 'x')`).run();
-  const msj = db.prepare(`INSERT INTO mensaje_telegram(update_id, chat_id, message_id, contacto_id, adjunto_id, estado, creado_en)
-    VALUES (?, 5, ?, 5, ?, ?, 'x')`);
-  ['error', 'pregunta', 'rechazado', 'ignorado', 'cargado'].forEach((estado, i) => msj.run(i + 1, i + 1, foto(), estado));
-  assert.equal(purgarAdjuntos(db, new Date(Date.now() + 31 * 864e5)), 2);
-});

@@ -190,18 +190,5 @@ tarjeta.ignorar(db, consumos('%BOOKING%'), 'Comisión de Booking: ya la descuent
 
 const hist = db.prepare('INSERT INTO historico_mensual(depto_id, mes, noches_ocupadas) VALUES (?, ?, ?)');
 for (let i = 1; i <= 7; i++) for (let d = 1; d <= 5; d++) hist.run(d, `2026-0${i}`, 12 + ((i * d * 5) % 15));
-// Gastos por Telegram (plan 086): contactos y mensajes FICTICIOS del mes en curso (la pantalla muestra el mes de hoy).
-const hoy = new Date().toISOString().slice(0, 7);
-db.exec(`INSERT INTO contacto_telegram(id, nombre, estado, creado_en) VALUES
-  (101, 'Juan Demo', 'autorizado', '${hoy}-01T10:00:00-03:00'), (102, 'Sofía Demo', 'autorizado', '${hoy}-01T10:05:00-03:00'),
-  (103, 'Nuevo Demo', 'pendiente', '${hoy}-05T09:00:00-03:00')`);
-const msj = db.prepare(`INSERT INTO mensaje_telegram(update_id, chat_id, message_id, contacto_id, texto, estado, respuesta, error, creado_en)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
-msj.run(1, 101, 1, 101, 'pagué 12000 al plomero en ALM', 'cargado', 'Anotado: $ 12.000,00 · ALM · plomero', null, `${hoy}-02T11:20:00-03:00`);
-msj.run(2, 102, 2, 102, 'vidrios 8000', 'ignorado', '¿De qué depto es?', null, `${hoy}-03T15:02:00-03:00`);
-msj.run(3, 102, 3, 102, 'vidrios 8000\nBOS', 'cargado', 'Anotado: $ 8.000,00 · BOS · vidrios', null, `${hoy}-03T15:04:00-03:00`);
-msj.run(4, 101, 4, 101, 'expensas CED 45000', 'error', 'No pude anotarlo, la oficina lo va a revisar.', 'No hay conexión con Anthropic: revisá internet.', `${hoy}-04T08:45:00-03:00`);
-msj.run(5, 103, 5, 103, 'hola', 'ignorado', 'Hola Nuevo Demo. Todavía no estás habilitado para anotar gastos: le avisé a la oficina para que te habilite.', null, `${hoy}-05T09:00:00-03:00`);
-
 db.close();
 console.log('ok', dir);

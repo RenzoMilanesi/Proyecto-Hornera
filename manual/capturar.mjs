@@ -137,9 +137,6 @@ const pasos = {
     await tam(1440, 1000); await ir('Tarjetas'); await esperar(800);
     await js(`document.querySelector('.ant-switch-checked')?.click()`); await esperar(600); await foto('tarjetas');
   },
-  async telegram() {
-    await tam(1440, 1000); await ir('Gastos por Telegram'); await esperar(800); await foto('telegram');
-  },
   async auditoria() {
     await tam(1440, 900); await ir('Auditoría'); await esperar(800); await foto('auditoria');
   },

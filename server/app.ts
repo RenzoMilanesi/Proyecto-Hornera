@@ -35,7 +35,6 @@ import { autorizar, esLocal, hostSinPuerto, nombresDeEstaPc, rutasTerminales, so
 import { sello } from './sello.ts';
 import { confirmarPropuesta, descartarPropuesta, type AccionesMes } from './ia/propuestas.ts';
 import { guardarAdjunto, leerAdjunto, MAX_ADJUNTO, purgarAdjuntos } from './adjuntos.ts';
-import { arrancarBot, clienteTelegram, reintentar as reintentarTelegram, type Telegram } from './telegram.ts';
 import { aEnviar, aEnviarA, armarMensaje, errorDeGmail, guardarCuenta, nombreFactura, nombreHoja, registrar, verCuenta, type Mailer } from './mails.ts';
 
 // Dónde viven las credenciales de Stays. En Electron, cifradas con safeStorage
@@ -108,18 +107,11 @@ function hostPermitido(host: string) {
   return h === '127.0.0.1' || h === 'localhost' || nombresDeEstaPc().includes(h);
 }
 
-// Bot de gastos por Telegram (plan 086). El token vive cifrado fuera de la base (Electron: safeStorage), como la key de
-// Anthropic; null = sin bot. `cliente` es para los tests.
-export interface OpcionesTelegram {
-  token: { leer(): string | null; guardar(token: string | null): void };
-  cliente?: (token: string) => Telegram;
-}
-
-export function crearApp(db: DatabaseSync, version: string, opciones: { credenciales?: AlmacenCredenciales; urlStays?: string; pdf?: GeneradorPdf; fetchDolar?: Fetch; claves?: AlmacenClaves; fetchArca?: Fetch; desarrollo?: boolean; carpetaBackups?: string; sistema?: Sistema; claveIa?: AlmacenClaveIa; clienteIa?: ClienteIa; mail?: Mailer; telegram?: OpcionesTelegram } = {}) {
+export function crearApp(db: DatabaseSync, version: string, opciones: { credenciales?: AlmacenCredenciales; urlStays?: string; pdf?: GeneradorPdf; fetchDolar?: Fetch; claves?: AlmacenClaves; fetchArca?: Fetch; desarrollo?: boolean; carpetaBackups?: string; sistema?: Sistema; claveIa?: AlmacenClaveIa; clienteIa?: ClienteIa; mail?: Mailer } = {}) {
   const app = express();
   purgarAdjuntos(db);
   guardarFiscalesDelExcel(db);  // lo que el Excel trae de los propietarios sin datos fiscales, sin pedir Guardar
-  const { credenciales, urlStays = URL_STAYS, pdf, fetchDolar = fetch, claves, fetchArca, desarrollo = false, carpetaBackups, sistema, claveIa, clienteIa, mail, telegram } = opciones;
+  const { credenciales, urlStays = URL_STAYS, pdf, fetchDolar = fetch, claves, fetchArca, desarrollo = false, carpetaBackups, sistema, claveIa, clienteIa, mail } = opciones;
   app.use((req, res, next) => {
     if (hostPermitido(req.headers.host ?? '')) return next();
     res.status(403).json({ error: 'Host no permitido' });
@@ -641,78 +633,6 @@ export function crearApp(db: DatabaseSync, version: string, opciones: { credenci
     intentar(res, () => importarMisComprobantes(db, Number(req.params.id), String(req.query.nombre ?? ''), typeof req.body === 'string' ? req.body : '')));
   app.get('/api/mis-comprobantes', (req, res) => intentar(res, () => listarMisComprobantes(db, String(req.query.mes ?? ''))));
   app.post('/api/mis-comprobantes/:id/vincular', (req, res) => intentar(res, () => vincular(db, Number(req.params.id), req.body)));
-  // ---- Bot de gastos por Telegram (plan 086). Corre en la PC servidor (la única que crea la API); el token se carga ahí.
-  const nuevoTelegram = (t: string) => telegram?.cliente?.(t) ?? clienteTelegram(t);
-  let bot: ReturnType<typeof arrancarBot> | null = null;
-  let nombreBot: string | null = null;
-  const depsBot = (t: string) => ({ tg: nuevoTelegram(t), ia: clienteActual });
-  const reiniciarBot = async () => {
-    await bot?.detener();
-    bot = null;
-    const t = telegram?.token.leer();
-    if (!t) { nombreBot = null; return; }
-    bot = arrancarBot(db, depsBot(t));
-    nombreBot = await nuevoTelegram(t).yo().catch(() => null); // sin internet al arrancar: el bucle reintenta solo
-  };
-  void reiniciarBot();
-  app.get('/api/telegram', (_req, res) => {
-    const ultimo = db.prepare('SELECT max(creado_en) AS f FROM mensaje_telegram').get() as { f: string | null };
-    res.json({ configurado: Boolean(telegram?.token.leer()), bot: nombreBot, ...(bot?.estado() ?? { estado: 'detenido', error: null }),
-      ultimo_mensaje: ultimo.f, ia: Boolean(clienteActual()) });
-  });
-  app.put('/api/telegram/token', soloLocal, async (req, res) => {
-    try {
-      const t = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
-      if (!/^\d+:[\w-]{30,}$/.test(t)) throw new Error('Eso no parece el token de un bot de Telegram (lo da @BotFather: números, dos puntos y letras).');
-      if (!telegram) throw new Error('Esta instalación no puede guardar el token.');
-      const nombre = await nuevoTelegram(t).yo(); // si Telegram no lo reconoce, no se guarda
-      telegram.token.guardar(t);
-      auditar(db, 'telegram', null, 'modificacion', null, { bot: nombre });
-      await reiniciarBot();
-      res.json({ bot: nombre });
-    } catch (e) { res.status(400).json({ error: mensaje(e) }); }
-  });
-  app.delete('/api/telegram/token', soloLocal, async (_req, res) => {
-    telegram?.token.guardar(null);
-    auditar(db, 'telegram', null, 'modificacion', { bot: nombreBot }, { bot: null });
-    await reiniciarBot();
-    res.json({ ok: true });
-  });
-  app.get('/api/telegram/contactos', (_req, res) => {
-    res.json(db.prepare(`SELECT c.id, c.nombre, c.estado, c.creado_en, (SELECT max(creado_en) FROM mensaje_telegram m WHERE m.contacto_id = c.id) AS ultimo_mensaje
-      FROM contacto_telegram c ORDER BY c.estado = 'pendiente' DESC, c.nombre`).all());
-  });
-  app.put('/api/telegram/contactos/:id', (req, res) => intentar(res, () => {
-    const estado = req.body?.estado;
-    if (!['autorizado', 'bloqueado', 'pendiente'].includes(estado)) throw new Error('Estado desconocido.');
-    const antes = db.prepare('SELECT nombre, estado FROM contacto_telegram WHERE id = ?').get(Number(req.params.id)) as { nombre: string; estado: string } | undefined;
-    if (!antes) throw new Error('No existe el contacto.');
-    db.prepare('UPDATE contacto_telegram SET estado = ? WHERE id = ?').run(estado, Number(req.params.id));
-    auditar(db, 'contacto_telegram', Number(req.params.id), 'modificacion', { estado: antes.estado }, { estado });
-  }));
-  // Los del mes (por la fecha de llegada), con lo que se cargó: los gastos llevan origen telegram:<chat>:<mensaje>:<n>.
-  app.get('/api/telegram/mensajes', (req, res) => intentar(res, () => {
-    const mes = String(req.query.mes ?? '');
-    if (!/^\d{4}-\d{2}$/.test(mes)) throw new Error('Mes inválido.');
-    return db.prepare(`SELECT m.id, m.creado_en, c.nombre AS contacto, m.texto, m.estado, m.respuesta, m.error, m.adjunto_id, m.costo_usd,
-        (SELECT json_group_array(json_object('id', v.id, 'estado', v.estado)) FROM movimiento v
-          WHERE v.origen LIKE 'telegram:' || m.chat_id || ':' || m.message_id || ':%') AS movimientos
-      FROM mensaje_telegram m JOIN contacto_telegram c ON c.id = m.contacto_id
-      WHERE substr(m.creado_en, 1, 7) = ? ORDER BY m.id DESC`).all(mes)
-      .map((m) => ({ ...m, movimientos: JSON.parse(String(m.movimientos)) }));
-  }));
-  const reintentando = new Set<number>(); // dos a la vez le contestarían dos veces al chico
-  app.post('/api/telegram/mensajes/:id/reintentar', async (req, res) => {
-    const id = Number(req.params.id);
-    try {
-      const t = telegram?.token.leer();
-      if (!t) throw new Error('Falta configurar el bot de Telegram.');
-      if (reintentando.has(id)) throw new Error('Ese mensaje ya se está reintentando.');
-      reintentando.add(id);
-      try { res.json(await reintentarTelegram(db, id, depsBot(t))); } finally { reintentando.delete(id); }
-    } catch (e) { res.status(400).json({ error: mensaje(e) }); }
-  });
-
   // ---- Mails a los propietarios (plan 084). La cuenta se carga solo en la PC servidor; mandar, desde cualquiera (sale del servidor).
   app.get('/api/mails/cuenta', (_req, res) => intentar(res, () => verCuenta(db, mail?.cuenta)));
   app.put('/api/mails/cuenta', soloLocal, (req, res) => intentar(res, () => guardarCuenta(db, mail?.cuenta, req.body ?? {})));
