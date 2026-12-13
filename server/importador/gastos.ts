@@ -21,7 +21,7 @@ const fechaSerial = (serial: number) => new Date(Date.UTC(1899, 11, 30) + Math.f
 const ALIAS: Record<string, string> = { CASAEST: 'CASEST', 'LAU/CAY': 'CAY/LAU' };
 const clave = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
 
-// Lo que no cambia entre un gasto y otro: se arma una vez por importación (o por mensaje del bot de Telegram, plan 086).
+// Lo que no cambia entre un gasto y otro: se arma una vez por importación.
 export function contextoGastos(db: DatabaseSync) {
   const abiertos = new Set((db.prepare(`SELECT mes FROM periodo WHERE estado = 'abierto'`).all() as { mes: string }[]).map((p) => p.mes));
   return {
