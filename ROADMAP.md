@@ -161,6 +161,7 @@ en la LAN (fase 5d), que sigue a testear.
 10. **Gastos por Telegram** — **En curso** ([plan 086](plans/086-gastos-por-telegram.md)): los chicos mandan el gasto en texto libre (y la foto) a un bot de Telegram;
    Hornera lo interpreta con IA y lo carga con las reglas del Excel de gastos varios. Reemplaza al bot de WhatsApp que escribe en el Excel viejo.
    v0.65.2: `cargarGasto` sale del importador. v0.66.0: tablas `contacto_telegram` y `mensaje_telegram` (esquema 30).
+   v0.66.1: el bot (`server/telegram.ts`): Telegram por long polling, Claude Haiku con salida estructurada, autorizados, preguntas y reintento.
 
 ## Checklist de prueba (próxima sesión)
 
