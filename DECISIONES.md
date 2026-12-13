@@ -150,6 +150,12 @@ Grill-me del 2026-10-11 (reinicio desde cero). Fuentes: `Archivos Originales/`.
 - **Otras PCs, solo lo importante:** cierres, reaperturas, importaciones, anulaciones y facturas emitidas, de los últimos 7 días. Altas y ediciones comunes, no.
 - **Para más adelante:** recordatorios cargados a mano, cuando haya un caso concreto.
 
+## Gastos por Telegram (`server/telegram.ts`, pantalla "Gastos por Telegram"; plan 086, 2026-12-13)
+- Reemplaza al bot de WhatsApp de un tercero que escribía en una hoja del Excel viejo de balances. Telegram y no WhatsApp: gratis y sin el trámite de Meta. Dentro de Hornera y no en n8n: en la misma PC, n8n solo sumaba una instalación, un túnel y reglas duplicadas.
+- Lee con `getUpdates` (sin dirección pública) desde la PC servidor. Telegram guarda lo no entregado 24 h: por ahora la PC servidor queda siempre prendida. A la larga, un intermediario en la nube (Cloudflare Worker) que guarde los mensajes sin límite; la fuente de mensajes ya es intercambiable.
+- El gasto entra directo, sin confirmar en la app (como el Excel de gastos, `cargarGasto`), y el bot contesta qué anotó. Solo cargan los contactos autorizados en la app.
+- IA: Claude Haiku 5.5 con salida JSON con esquema, una llamada por mensaje; lo que devuelve se valida (fecha, monto, código) antes de cargar. Usa la API key del asistente.
+
 ## Técnico
 - **Desktop** como Roble: Electron + React/Vite + Express + SQLite. Proyecto nuevo, se copia de Roble solo lo que sirva.
 - **SQLite con `node:sqlite`** (incluido en Node/Electron) en vez de `better-sqlite3`: sin módulo nativo ni `electron-rebuild`. Electron corre los `.ts` directo (type stripping); solo Vite compila la interfaz. `tsc` se usa únicamente para chequear tipos.

@@ -158,7 +158,7 @@ en la LAN (fase 5d), que sigue a testear.
    (aviso si tenían plata) y no aparecen en Deptos (filtro "Activo"), Propietarios, vencimientos ni en los selectores de depto. Los meses cerrados no cambian.
    Antes: v0.62.0 (Finalizado al estar inactivo en Stays) y v0.63.0 (estado a mano, `estado_manual`).
 9. **Filtros estilo Excel en las listas** — **A testear** (v0.65.0; v0.65.1: también Detalle en Movimientos): clic en el título ordena; el embudo de las columnas de categorías filtra tildando varios valores (`src/columnas.ts`). Reemplaza los desplegables de filtro de arriba; el filtro sigue al cambiar de mes y los totales al pie suman lo filtrado (en Historial pasaron de arriba al pie).
-10. **Gastos por Telegram** — **En curso** ([plan 086](plans/086-gastos-por-telegram.md)): los chicos mandan el gasto en texto libre (y la foto) a un bot de Telegram;
+10. **Gastos por Telegram** — **A testear** con un bot real (`GUIA-PRUEBAS.md` §11) ([plan 086](plans/086-gastos-por-telegram.md)): los chicos mandan el gasto en texto libre (y la foto) a un bot de Telegram;
    Hornera lo interpreta con IA y lo carga con las reglas del Excel de gastos varios. Reemplaza al bot de WhatsApp que escribe en el Excel viejo.
    v0.65.2: `cargarGasto` sale del importador. v0.66.0: tablas `contacto_telegram` y `mensaje_telegram` (esquema 30).
    v0.66.1: el bot (`server/telegram.ts`): Telegram por long polling, Claude Haiku con salida estructurada, autorizados, preguntas y reintento.

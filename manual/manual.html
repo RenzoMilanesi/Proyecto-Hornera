@@ -865,6 +865,42 @@ duplica y lo corregido a mano no se pisa. Los de meses anteriores se saltean.</p
 <span class="menu">Hornera → Tarjetas</span> (capítulo 10). Si una fila del Excel tiene el mismo importe que un gasto que se cargó
 desde la tarjeta, la importación lo avisa: si es el mismo gasto, anular uno de los dos.</div>
 
+<h2>Gastos por Telegram</h2>
+<p>En lugar del Excel de gastos, los chicos le mandan cada gasto a un <b>bot de Telegram</b>, escrito como lo dirían
+(<i>"pagué 12000 al plomero en ALM"</i>), con la foto del comprobante si la tienen. Hornera lo lee con la IA y lo carga con las mismas reglas
+de la tabla de arriba, en el mes abierto. El bot contesta qué anotó: <i>"Anotado: $ 12.000,00 · ALM · plomero (diciembre)"</i>.
+Todo se ve en <span class="menu">Herramientas → Gastos por Telegram</span>.</p>
+<figure>
+  <img src="img/telegram.png">
+  <figcaption>El estado del bot, quién puede cargar y lo que llegó en el mes.</figcaption>
+</figure>
+<p><b>Configurar el bot (una sola vez, en la PC servidor):</b></p>
+<ol>
+  <li>En Telegram, buscar <b>@BotFather</b>, mandarle <b>/newbot</b> y seguir los pasos: un nombre (por ejemplo "Gastos Hornera") y un usuario que termine en "bot".</li>
+  <li>BotFather da un <b>token</b>. En <span class="menu">Gastos por Telegram → Configurar bot</span>, pegarlo y <b>Guardar</b>. Queda cifrado en la PC y no viaja en las copias.</li>
+  <li>Hace falta la API key de Anthropic cargada en <span class="menu">Herramientas → Asistente</span> (capítulo 22): el bot usa la misma.</li>
+</ol>
+<p><b>Habilitar a cada uno:</b> cada persona busca el bot en Telegram y le escribe. La primera vez queda <b>pendiente</b> y el bot le avisa que
+falta que la habiliten; en <b>Contactos</b> se toca <b>Autorizar</b>. Solo cargan gastos los autorizados; <b>Bloquear</b> corta a alguien y el bot deja de contestarle.</p>
+<p><b>Qué contesta el bot:</b></p>
+<table>
+  <tr><th style="width:30%">Respuesta</th><th>Qué pasó</th></tr>
+  <tr><td>Anotado</td><td>El gasto está cargado en Movimientos (o en Gastos personales), con la foto como comprobante.</td></tr>
+  <tr><td>Una pregunta ("¿De qué depto es?")</td><td>Faltaba un dato. La respuesta se lee junto con el mensaje anterior (dentro de los 30 minutos).</td></tr>
+  <tr><td>Ese ya estaba anotado</td><td>El mismo mensaje ya se había cargado: no se duplica.</td></tr>
+  <tr><td>No lo anoté</td><td>Es de un mes ya cerrado o algo no cierra: hay que avisarle a la oficina.</td></tr>
+  <tr><td>No pude anotarlo</td><td>La IA no respondió (sin internet, sin saldo). Queda en <b>Mensajes</b> con <b>Reintentar</b>.</td></tr>
+</table>
+<div class="tip"><b>La PC servidor, siempre prendida</b>El bot lee los mensajes mientras Hornera está abierta en la PC servidor (también minimizada en la bandeja).
+Telegram guarda lo que no se pudo entregar solo 24 horas: con la PC apagada más tiempo, esos mensajes se pierden. Por eso la PC servidor
+tiene que quedar prendida y sin suspenderse (en Windows: <span class="menu">Configuración → Sistema → Inicio/apagado y suspensión</span>,
+"Suspender" en <b>Nunca</b>). La regla para los chicos: <b>si el bot no contestó "Anotado", el gasto no entró</b>; hay que mandarlo de nuevo.</div>
+<ul>
+  <li>Corregir o anular un gasto que entró por Telegram se hace en la app (Movimientos o Gastos personales), como cualquier otro.</li>
+  <li>Telegram deja leer un bot desde una sola PC. Para probar en otra PC hay que crear otro bot; si no, la pantalla dice que el bot está abierto en otra PC.</li>
+  <li>El comprobante va como <b>foto</b>; un PDF mandado como archivo no se lee (el bot lo avisa).</li>
+</ul>
+
 <!-- ============================================================ -->
 <h1>19. Auditoría</h1>
 <p>Quién cambió qué en el mes: cada alta, modificación, anulación, importación, cierre y reapertura, con la PC que lo hizo y lo que cambió.</p>
