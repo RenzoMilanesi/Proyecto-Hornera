@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, Button, Card, Form, Input, Modal, Popconfirm, Select, Space, Table, Tag, Typography } from 'antd';
 import { PaperClipOutlined } from '@ant-design/icons';
 import { excel, type Columna } from './columnas.ts';
-import { enviar, fecha, fechaHora, get, useUnaVez, verComprobante } from './api.ts';
+import { enviar, fecha, fechaHora, get, hoy, useUnaVez, verComprobante } from './api.ts';
 
 interface EstadoBot { configurado: boolean; bot: string | null; estado: 'andando' | 'detenido' | 'error'; error: string | null; ultimo_mensaje: string | null; ia: boolean }
 interface Contacto { id: number; nombre: string; estado: 'pendiente' | 'autorizado' | 'bloqueado'; creado_en: string; ultimo_mensaje: string | null }
@@ -17,7 +17,7 @@ const ESTADO_CONTACTO = { pendiente: 'gold', autorizado: 'green', bloqueado: 're
 const ESTADO_MENSAJE: Record<string, [string, string]> = {
   cargado: ['green', 'cargado'], pregunta: ['blue', 'preguntó'], rechazado: ['orange', 'no se cargó'], error: ['red', 'error'], ignorado: ['default', 'sin gasto'],
 };
-const mesActual = () => new Date().toISOString().slice(0, 7);
+const mesActual = () => hoy().slice(0, 7); // local: en UTC, el 31 a la noche ya sería el mes siguiente
 const ultimosMeses = () => Array.from({ length: 12 }, (_, i) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); return d.toISOString().slice(0, 7); });
 const mensajeDe = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -58,6 +58,7 @@ export function Telegram() {
   const [mensajes, setMensajes] = useState<Mensaje[]>();
   const [configurar, setConfigurar] = useState(false);
   const [error, setError] = useState<string>();
+  const [reintentando, setReintentando] = useState<number | null>(null);
 
   const cargar = useCallback(() => {
     get<EstadoBot>('telegram').then(setEstado, (e) => setError(mensajeDe(e)));
@@ -110,7 +111,8 @@ export function Telegram() {
     {
       title: '', key: 'acciones', align: 'right',
       render: (_: unknown, m) => m.estado === 'error' && (
-        <Button size="small" onClick={() => hacer(() => enviar(`telegram/mensajes/${m.id}/reintentar`, 'POST', {}))}>Reintentar</Button>
+        <Button size="small" loading={reintentando === m.id} disabled={reintentando !== null}
+          onClick={async () => { setReintentando(m.id); await hacer(() => enviar(`telegram/mensajes/${m.id}/reintentar`, 'POST', {})); setReintentando(null); }}>Reintentar</Button>
       ),
     },
   ];

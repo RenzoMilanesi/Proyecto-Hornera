@@ -247,7 +247,7 @@ test('API: el token se valida con Telegram antes de guardarlo; contactos, mensaj
   const tokenMalo = '999:' + 'x'.repeat(35);
   const cliente = (token: string): Telegram => ({ ...t.tg, yo: async () => { if (token === tokenMalo) throw new ErrorTelegram(401, 'Telegram no reconoce el token'); return '@bot_prueba'; } });
   let caida = true;
-  const clienteIa: ia.ClienteIa = { create: async (p) => { if (caida) throw new Error('sin conexión'); return iaFalsa([{ gastos: [gasto('AAA', 700)], pregunta: null }]).cliente.create(p); } };
+  const clienteIa: ia.ClienteIa = { create: async (p) => { if (caida) throw new Error('sin conexión'); await new Promise((ok) => setTimeout(ok, 30)); return iaFalsa([{ gastos: [gasto('AAA', 700)], pregunta: null }]).cliente.create(p); } };
   const server = crearApp(db, '0.0.0', { clienteIa, telegram: { token: { leer: () => guardado, guardar: (x) => { guardado = x; } }, cliente } }).listen(0);
   try {
     const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/telegram`;
@@ -279,7 +279,11 @@ test('API: el token se valida con Telegram antes de guardarlo; contactos, mensaj
     const mes = (await pedir(`/mensajes?mes=${new Date().toISOString().slice(0, 7)}`)).cuerpo;
     assert.deepEqual(mes.map((m: any) => m.estado), ['error', 'ignorado']);
     caida = false;
-    assert.deepEqual((await pedir(`/mensajes/${mes[0].id}/reintentar`, 'POST')).cuerpo, { estado: 'cargado', error: null });
+    // Doble clic: el segundo se rechaza mientras el primero espera a la IA, y el chico recibe una sola respuesta.
+    const [uno, dos] = await Promise.all([pedir(`/mensajes/${mes[0].id}/reintentar`, 'POST'), pedir(`/mensajes/${mes[0].id}/reintentar`, 'POST')]);
+    assert.deepEqual(uno.cuerpo, { estado: 'cargado', error: null });
+    assert.match(dos.cuerpo.error, /ya se está reintentando/);
+    assert.equal(t.enviados.filter((e) => /^Anotado/.test(e.texto)).length, 1);
     const [cargado] = (await pedir(`/mensajes?mes=${new Date().toISOString().slice(0, 7)}`)).cuerpo;
     assert.equal(cargado.movimientos.length, 1);
     assert.equal((await pedir('/mensajes?mes=12-2026')).status, 400);
@@ -288,6 +292,8 @@ test('API: el token se valida con Telegram antes de guardarlo; contactos, mensaj
     assert.equal(guardado, null);
     assert.equal((await pedir('')).cuerpo.estado, 'detenido');
   } finally {
+    // Si un assert falla antes, el bot sigue leyendo y el proceso de test no termina: se para acá.
+    await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/telegram/token`, { method: 'DELETE' }).catch(() => {});
     server.close();
   }
 });

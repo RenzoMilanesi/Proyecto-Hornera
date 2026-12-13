@@ -701,11 +701,15 @@ export function crearApp(db: DatabaseSync, version: string, opciones: { credenci
       WHERE substr(m.creado_en, 1, 7) = ? ORDER BY m.id DESC`).all(mes)
       .map((m) => ({ ...m, movimientos: JSON.parse(String(m.movimientos)) }));
   }));
+  const reintentando = new Set<number>(); // dos a la vez le contestarían dos veces al chico
   app.post('/api/telegram/mensajes/:id/reintentar', async (req, res) => {
+    const id = Number(req.params.id);
     try {
       const t = telegram?.token.leer();
       if (!t) throw new Error('Falta configurar el bot de Telegram.');
-      res.json(await reintentarTelegram(db, Number(req.params.id), depsBot(t)));
+      if (reintentando.has(id)) throw new Error('Ese mensaje ya se está reintentando.');
+      reintentando.add(id);
+      try { res.json(await reintentarTelegram(db, id, depsBot(t))); } finally { reintentando.delete(id); }
     } catch (e) { res.status(400).json({ error: mensaje(e) }); }
   });
 
