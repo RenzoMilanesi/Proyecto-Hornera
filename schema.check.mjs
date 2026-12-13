@@ -234,4 +234,15 @@ falla(`INSERT INTO auditoria(fecha, pc, tabla, accion, con_ia) VALUES ('x', 'PC'
 falla(`INSERT INTO envio_mail(propietario_id, mes, fecha, destinatarios, adjuntos) VALUES (1, '2026-4', 'x', 'a', 'b')`, 'CHECK');
 run(`INSERT INTO envio_mail(propietario_id, mes, fecha, destinatarios, adjuntos) VALUES (1, '2026-04', 'x', 'a', 'b')`);
 
+// Telegram (plan 086): estados de una lista y un update se registra una sola vez
+falla(`INSERT INTO contacto_telegram(id, nombre, estado, creado_en) VALUES (7, 'Ana', 'otro', 'x')`, 'CHECK');
+run(`INSERT INTO contacto_telegram(id, nombre, creado_en) VALUES (7, 'Ana', 'x')`);
+assert.equal(db.prepare('SELECT estado FROM contacto_telegram WHERE id = 7').get().estado, 'pendiente');
+const msjTg = (update, estado) => `INSERT INTO mensaje_telegram(update_id, chat_id, message_id, contacto_id, estado, creado_en)
+  VALUES (${update}, 7, 1, 7, '${estado}', 'x')`;
+falla(msjTg(1, 'otro'), 'CHECK');
+run(msjTg(1, 'cargado'));
+falla(msjTg(1, 'error'), 'UNIQUE');
+falla(`INSERT INTO mensaje_telegram(update_id, chat_id, message_id, contacto_id, estado, creado_en) VALUES (2, 7, 1, 99, 'error', 'x')`, 'FOREIGN KEY');
+
 console.log('schema OK');

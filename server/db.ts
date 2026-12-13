@@ -463,6 +463,31 @@ LEFT JOIN (SELECT cuenta_id, MIN(fecha) AS desde FROM movimiento
    ALTER TABLE depto_nueva RENAME TO depto;
    PRAGMA legacy_alter_table = OFF;
    CREATE INDEX ix_depto_propietario ON depto(propietario_id);`,
+  // Plan 086: bot de gastos por Telegram.
+  `-- Bot de gastos por Telegram (plan 086). Solo cargan los contactos autorizados en la app.
+   CREATE TABLE contacto_telegram (
+       id          INTEGER PRIMARY KEY,           -- user id de Telegram
+       nombre      TEXT    NOT NULL,              -- nombre y apellido o usuario, para reconocerlo
+       estado      TEXT    NOT NULL DEFAULT 'pendiente' CHECK (estado IN ('pendiente','autorizado','bloqueado')),
+       creado_en   TEXT    NOT NULL
+   ) STRICT;
+   
+   -- Lo que llegó al bot y qué se hizo. Los gastos cargados llevan origen 'telegram:<chat_id>:<message_id>:<n>'.
+   CREATE TABLE mensaje_telegram (
+       id          INTEGER PRIMARY KEY,
+       update_id   INTEGER NOT NULL UNIQUE,       -- un update no se procesa dos veces
+       chat_id     INTEGER NOT NULL,
+       message_id  INTEGER NOT NULL,
+       contacto_id INTEGER NOT NULL REFERENCES contacto_telegram(id),
+       texto       TEXT,
+       adjunto_id  INTEGER REFERENCES adjunto(id) ON DELETE SET NULL,
+       estado      TEXT    NOT NULL CHECK (estado IN ('cargado','pregunta','rechazado','error','ignorado')),
+       respuesta   TEXT,                          -- lo que contestó el bot
+       error       TEXT,
+       costo_usd   REAL,
+       creado_en   TEXT    NOT NULL
+   ) STRICT;
+   CREATE INDEX ix_mensaje_telegram_contacto ON mensaje_telegram(contacto_id, creado_en);`,
 ];
 export const VERSION_ESQUEMA = MIGRACIONES.length + 1;
 
