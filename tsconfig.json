@@ -14,5 +14,5 @@
     "strict": true,
     "skipLibCheck": true
   },
-  "include": ["server", "electron", "src", "vite.config.ts"]
+  "include": ["server", "electron", "src", "nube", "vite.config.ts"]
 }

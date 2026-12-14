@@ -1,6 +1,6 @@
 {
   "name": "hornera",
-  "version": "0.68.3",
+  "version": "0.69.0",
   "description": "HORNERA â€” liquidaciÃ³n mensual a propietarios",
   "private": true,
   "type": "module",
@@ -13,7 +13,7 @@
   "scripts": {
     "dev": "electron .",
     "build": "vite build",
-    "test": "node --test \"server/**/*.test.ts\" \"src/**/*.test.ts\" && node schema.check.mjs",
+    "test": "node --test \"server/**/*.test.ts\" \"src/**/*.test.ts\" \"nube/**/*.test.ts\" && node schema.check.mjs",
     "typecheck": "tsc",
     "prepare": "git config core.hooksPath .githooks",
     "dist": "npm run typecheck && npm test && vite build && electron-builder --win"

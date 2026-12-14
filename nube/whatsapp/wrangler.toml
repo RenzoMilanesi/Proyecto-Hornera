@@ -1,0 +1,27 @@
+# Worker del bot de gastos por WhatsApp (plan 088). Desplegar a mano desde la raíz del repo:
+#   npx wrangler@4 deploy -c nube/whatsapp/wrangler.toml              (el de la oficina)
+#   npx wrangler@4 deploy -c nube/whatsapp/wrangler.toml --env dev    (el de desarrollo, con el número de prueba de Meta)
+# Secretos (nunca en este archivo), una vez por entorno:
+#   npx wrangler@4 secret put TOKEN|APP_SECRET|VERIFY_TOKEN|PHONE_NUMBER_ID|CLAVE_HORNERA -c nube/whatsapp/wrangler.toml [--env dev]
+name = "hornera-whatsapp"
+main = "worker.ts"
+compatibility_date = "2026-12-01"
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "hornera-whatsapp"
+database_id = "COMPLETAR"  # lo da `npx wrangler@4 d1 create hornera-whatsapp`
+
+[env.dev]
+name = "hornera-whatsapp-dev"
+
+[env.dev.triggers]
+crons = ["*/5 * * * *"]
+
+[[env.dev.d1_databases]]
+binding = "DB"
+database_name = "hornera-whatsapp-dev"
+database_id = "COMPLETAR"  # lo da `npx wrangler@4 d1 create hornera-whatsapp-dev`
