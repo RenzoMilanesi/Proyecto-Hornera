@@ -158,7 +158,7 @@ en la LAN (fase 5d), que sigue a testear.
    (aviso si tenían plata) y no aparecen en Deptos (filtro "Activo"), Propietarios, vencimientos ni en los selectores de depto. Los meses cerrados no cambian.
    Antes: v0.62.0 (Finalizado al estar inactivo en Stays) y v0.63.0 (estado a mano, `estado_manual`).
 9. **Filtros estilo Excel en las listas** — **A testear** (v0.65.0; v0.65.1: también Detalle en Movimientos): clic en el título ordena; el embudo de las columnas de categorías filtra tildando varios valores (`src/columnas.ts`). Reemplaza los desplegables de filtro de arriba; el filtro sigue al cambiar de mes y los totales al pie suman lo filtrado (en Historial pasaron de arriba al pie).
-10. **Gastos por WhatsApp** — **En curso** ([plan 088](plans/088-gastos-por-whatsapp.md)): bot de gastos con IA; Meta manda los mensajes a un Worker de Cloudflare (`nube/whatsapp/`) y Hornera los lee. v0.69.0: el Worker. v0.70.0: tablas `contacto_whatsapp` y `mensaje_whatsapp` (esquema 30). Antes se hizo por Telegram (v0.66.0–v0.68.1) y se revirtió en v0.68.2.
+10. **Gastos por WhatsApp** — **En curso** ([plan 088](plans/088-gastos-por-whatsapp.md)): bot de gastos con IA; Meta manda los mensajes a un Worker de Cloudflare (`nube/whatsapp/`) y Hornera los lee. v0.69.0: el Worker. v0.70.0: tablas `contacto_whatsapp` y `mensaje_whatsapp` (esquema 30). v0.70.1: el bot (`server/whatsapp.ts`), todavía sin arrancar. Antes se hizo por Telegram (v0.66.0–v0.68.1) y se revirtió en v0.68.2.
 
 ## Checklist de prueba (próxima sesión)
 
