@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { DownOutlined, RightOutlined } from '@ant-design/icons';
 import { Alert, Button, Card, Checkbox, Input, InputNumber, Popconfirm, Select, Space, Table, Tag, theme, Tooltip, Typography, Upload } from 'antd';
 import { mesVisto } from './Asistente.tsx';
 import type { TableColumnsType } from 'antd';
@@ -50,7 +51,7 @@ function BarraReparto({ c, moneda, mini }: { c: CuentaLiquidacion; moneda?: 'ARS
       <div style={{ display: 'flex', height: mini ? 8 : 26, minWidth: mini ? 120 : undefined, borderRadius: mini ? 4 : 6, overflow: 'hidden' }}>
         {tramos.map((t) => (
           <div key={t.k} title={mini ? undefined : `${t.nombre} ${pesos(r[t.k])}`}
-            style={{ width: `${(r[t.k] / ancho) * 100}%`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, overflow: 'hidden',
+            style={{ width: `${(r[t.k] / ancho) * 100}%`, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 600, color: token.colorText, overflow: 'hidden',
               background: t.k === 'deuda' && !mini ? `repeating-linear-gradient(45deg, ${t.color} 0 4px, ${colores.deudaRaya} 4px 8px)` : t.color }}>
             {!mini && t.k !== 'deuda' && r[t.k] / r.entro >= 0.1 ? pct(r[t.k]) : ''}
           </div>
@@ -72,7 +73,7 @@ function BarraReparto({ c, moneda, mini }: { c: CuentaLiquidacion; moneda?: 'ARS
           <div key={t.k} style={{ flex: i === tramos.length - 1 ? '1 1 0' : `0 0 ${(r[t.k] / ancho) * 100}%`,
             minWidth: 'max-content', paddingRight: 16, whiteSpace: 'nowrap' }}>
             <span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 2, background: t.color, marginRight: 6 }} />
-            <Typography.Text type="secondary">{t.nombre}{t.k === 'deuda' ? '' : ` ${pct(r[t.k])}`}</Typography.Text>
+            <Typography.Text>{t.nombre}{t.k !== 'deuda' && <b> {pct(r[t.k])}</b>}</Typography.Text>
             <div><Typography.Text strong type={t.k === 'deuda' ? 'danger' : undefined}>{pesos(t.k === 'deuda' ? -r.deuda : r[t.k])}</Typography.Text></div>
           </div>
         ))}
@@ -93,8 +94,8 @@ interface Edicion {
   variables: () => void;
   aCostos: (concepto: string, esCosto: boolean) => void;
 }
-// sub: lo que compone el renglón de arriba (con sangría y en gris).
-interface Renglon { key: string; concepto: string; importe: ReactNode; detalle?: ReactNode; total?: boolean; sub?: boolean }
+// Un renglón que es suma de filas lleva `grupo` y se despliega; sus filas llevan `de` (el grupo) y van con sangría.
+interface Renglon { key: string; concepto: string; importe: ReactNode; detalle?: ReactNode; total?: boolean; grupo?: string; de?: string }
 // Título de cada sección del detalle, un poco más grande que el texto de las tablas.
 const Titulo = ({ children }: { children: ReactNode }) => <Typography.Text strong style={{ fontSize: 16 }}>{children}</Typography.Text>;
 type Fila =LiquidacionDepto['resultado']['reservas'][number] & { reserva: LiquidacionDepto['reservas'][number] };
@@ -115,21 +116,26 @@ function Detalle({ d, cambio, comparacion, movimientos, editar }: { d: Liquidaci
   const enPesos = (m: Movimiento) => m.importe_ars + m.importe_usd * cambio;
   const comisionesPesos = c.costos + r.costosOperativos - deCosto.reduce((s, m) => s + enPesos(m), 0);
   const ota = { ars: d.comisiones.ars - costoArs, usd: d.comisiones.usd - costoUsd };
+  const [abiertos, setAbiertos] = useState<string[]>([]); // grupos desplegados: arrancan cerrados
+  const alternar = (g: string) => setAbiertos((a) => (a.includes(g) ? a.filter((x) => x !== g) : [...a, g]));
   const renglones: Renglon[] = [
     { key: 'ing', concepto: 'Ingresos operativos', importe: pesos(c.ingresosOperativos),
       detalle: <>Lo cobrado de las reservas del período{r.ingresos.usd ? ` (${pesos(r.ingresos.ars)} + ${pesos(r.ingresos.usd, 'USD')})` : ''}.{editar && ' Se corrige en cada reserva: Ajustar.'}</> },
-    { key: 'cos', concepto: '− Costos', importe: pesos(c.costos) },
-    { key: 'cos-op', sub: true, concepto: 'Costos operativos', importe: pesos(-r.costosOperativos),
+    { key: 'cos', concepto: '− Costos', importe: pesos(c.costos), grupo: 'cos' },
+    { key: 'cos-op', de: 'cos', concepto: 'Costos operativos', importe: pesos(-r.costosOperativos),
       detalle: editar ? <>Tarifa por estadía: {enlace('Variables del mes', editar.variables)}.</> : 'Tarifa por estadía.' },
-    { key: 'cos-com', sub: true, concepto: 'Comisiones OTA/CM', importe: pesos(comisionesPesos),
+    { key: 'cos-com', de: 'cos', concepto: 'Comisiones OTA/CM', importe: pesos(comisionesPesos),
       detalle: <>Fee del channel manager y las comisiones de las reservas{ota.usd ? <> ({[ars(-ota.ars), usd(-ota.usd)].filter(Boolean).join(' + ')} al cambio)</> : ''}{editar ? '. En cada reserva: Ajustar.' : '.'}</> },
-    ...deCosto.map((m) => ({ key: `cos-${m.id}`, sub: true, concepto: m.concepto ?? 'Gasto', importe: pesos(enPesos(m)),
+    ...deCosto.map((m) => ({ key: `cos-${m.id}`, de: 'cos', concepto: m.concepto ?? 'Gasto', importe: pesos(enPesos(m)),
       detalle: <>{m.detalle}{m.importe_usd ? ` (${pesos(m.importe_usd, 'USD')} al cambio)` : ''}</> })),
     { key: 'bru', concepto: 'Base de honorarios', importe: pesos(c.baseHonorarios), total: true },
     { key: 'hon', concepto: `− Honorarios (${pct})`, importe: pesos(c.honorarios), detalle: editar ? 'Comisión del depto: Deptos → Variables.' : undefined },
     { key: 'ini', concepto: 'Valor liquidación inicial', importe: pesos(c.valorInicial), total: true },
-    { key: 'exc', concepto: '− Gastos Varios', importe: pesos(c.excepcionales),
+    { key: 'exc', concepto: '− Gastos Varios', importe: pesos(c.excepcionales), grupo: varios ? 'exc' : undefined,
       detalle: <>Gastos del depto y adelantos al propietario del mes ({varios}, abajo){editar && <> · {enlace('Agregar', () => editar.movimiento())}</>}.</> },
+    ...movimientos.filter((m) => !deCosto.includes(m)).map((m) => ({ key: `exc-${m.id}`, de: 'exc', concepto: m.concepto ?? TIPOS[m.tipo] ?? m.tipo,
+      importe: pesos(enPesos(m)),
+      detalle: <>{m.tipo !== 'gasto' && `${TIPOS[m.tipo] ?? m.tipo}. `}{m.detalle}{m.importe_usd ? ` (${pesos(m.importe_usd, 'USD')} al cambio)` : ''}</> })),
     { key: 'fin', concepto: 'Valor liquidación final', importe: pesos(c.valorFinal), total: true },
     { key: 'ant', concepto: 'Saldo mes anterior', importe: <>{ars(d.saldoAnterior.ars)} {usd(d.saldoAnterior.usd)}</> },
     // La cuenta ya está en pesos: solo el que liquida en dólares tiene un paso más.
@@ -203,13 +209,15 @@ function Detalle({ d, cambio, comparacion, movimientos, editar }: { d: Liquidaci
       <Titulo>Distribución del importe</Titulo>
       <BarraReparto c={c} moneda={d.moneda} />
       <Titulo>Cuenta de la liquidación</Titulo>
-      <Table<Renglon> size="small" pagination={false} showHeader={false} rowKey="key" dataSource={renglones}
+      <Table<Renglon> size="small" pagination={false} showHeader={false} rowKey="key" dataSource={renglones.filter((x) => !x.de || abiertos.includes(x.de))}
         rowClassName={(x) => (x.total ? 'subtotal' : '')}
         columns={[
           { dataIndex: 'concepto', width: 240, render: (v: string, x) => (x.total ? <b>{v}</b>
-            : x.sub ? <Typography.Text type="secondary" style={{ paddingLeft: 20 }}>{v}</Typography.Text> : v) },
-          { dataIndex: 'importe', width: 170, ...derecha, render: (v: ReactNode, x) => (x.total ? <b>{v}</b>
-            : x.sub ? <Typography.Text type="secondary">{v}</Typography.Text> : v) },
+            : x.grupo ? (
+              <Button type="text" size="small" style={{ padding: 0, height: 'auto' }} aria-expanded={abiertos.includes(x.grupo)}
+                icon={abiertos.includes(x.grupo) ? <DownOutlined /> : <RightOutlined />} onClick={() => alternar(x.grupo!)}>{v}</Button>
+            ) : x.de ? <span style={{ paddingLeft: 28 }}>{v}</span> : v) },
+          { dataIndex: 'importe', width: 170, ...derecha, render: (v: ReactNode, x) => (x.total ? <b>{v}</b> : v) },
           { dataIndex: 'detalle', render: (v?: ReactNode) => <Typography.Text type="secondary">{v}</Typography.Text> },
         ]} />
       <Titulo>Reservas · ingresos y costos</Titulo>
