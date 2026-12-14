@@ -463,6 +463,30 @@ LEFT JOIN (SELECT cuenta_id, MIN(fecha) AS desde FROM movimiento
    ALTER TABLE depto_nueva RENAME TO depto;
    PRAGMA legacy_alter_table = OFF;
    CREATE INDEX ix_depto_propietario ON depto(propietario_id);`,
+  // Plan 088: bot de gastos por WhatsApp.
+  `-- Bot de gastos por WhatsApp (plan 088). Solo cargan los contactos autorizados en la app.
+   CREATE TABLE contacto_whatsapp (
+       numero      TEXT    PRIMARY KEY,           -- wa_id de WhatsApp, p. ej. 5493410000000
+       nombre      TEXT    NOT NULL,              -- nombre de perfil de WhatsApp, para reconocerlo
+       estado      TEXT    NOT NULL DEFAULT 'pendiente' CHECK (estado IN ('pendiente','autorizado','bloqueado')),
+       creado_en   TEXT    NOT NULL
+   ) STRICT;
+   -- Lo que llegó al bot y qué se hizo. Los gastos cargados llevan origen 'whatsapp:<wamid>:<n>'.
+   CREATE TABLE mensaje_whatsapp (
+       id          INTEGER PRIMARY KEY,
+       wamid       TEXT    NOT NULL UNIQUE,       -- un mensaje no se procesa dos veces
+       contacto    TEXT    NOT NULL REFERENCES contacto_whatsapp(numero),
+       texto       TEXT,
+       adjunto_id  INTEGER REFERENCES adjunto(id) ON DELETE SET NULL,
+       estado      TEXT    NOT NULL CHECK (estado IN ('cargado','pregunta','rechazado','error','ignorado')),
+       respuesta   TEXT,                          -- lo que contesta el bot
+       respondido  INTEGER NOT NULL DEFAULT 0,    -- 1 cuando el Worker confirmó que la respuesta salió
+       error       TEXT,
+       costo_usd   REAL,
+       recibido_en TEXT    NOT NULL,              -- cuándo lo mandó (no cuándo lo leyó Hornera)
+       creado_en   TEXT    NOT NULL
+   ) STRICT;
+   CREATE INDEX ix_mensaje_whatsapp_contacto ON mensaje_whatsapp(contacto, creado_en);`,
 ];
 export const VERSION_ESQUEMA = MIGRACIONES.length + 1;
 

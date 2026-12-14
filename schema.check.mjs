@@ -234,4 +234,15 @@ falla(`INSERT INTO auditoria(fecha, pc, tabla, accion, con_ia) VALUES ('x', 'PC'
 falla(`INSERT INTO envio_mail(propietario_id, mes, fecha, destinatarios, adjuntos) VALUES (1, '2026-4', 'x', 'a', 'b')`, 'CHECK');
 run(`INSERT INTO envio_mail(propietario_id, mes, fecha, destinatarios, adjuntos) VALUES (1, '2026-04', 'x', 'a', 'b')`);
 
+// WhatsApp (plan 088): estados de una lista y un mensaje se registra una sola vez
+falla(`INSERT INTO contacto_whatsapp(numero, nombre, estado, creado_en) VALUES ('549341', 'Ana', 'otro', 'x')`, 'CHECK');
+run(`INSERT INTO contacto_whatsapp(numero, nombre, creado_en) VALUES ('549341', 'Ana', 'x')`);
+assert.equal(db.prepare("SELECT estado FROM contacto_whatsapp WHERE numero = '549341'").get().estado, 'pendiente');
+const msjWa = (wamid, estado, contacto = '549341') => `INSERT INTO mensaje_whatsapp(wamid, contacto, estado, recibido_en, creado_en)
+  VALUES ('${wamid}', '${contacto}', '${estado}', 'x', 'x')`;
+falla(msjWa('w1', 'otro'), 'CHECK');
+run(msjWa('w1', 'cargado'));
+falla(msjWa('w1', 'error'), 'UNIQUE');
+falla(msjWa('w2', 'error', '999'), 'FOREIGN KEY');
+
 console.log('schema OK');
