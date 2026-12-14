@@ -92,6 +92,7 @@ sobre el commit `7ca8b0e` + el scaffold de la fase 2 todavía sin commitear.
 | 085 | [Ajustes del envío de mails (ventana de la cuenta en bucle, mails del Excel, letra, límite de Gmail)](085-mails-ajustes.md) | P1 | S | 084 | HECHO (v0.61.3) |
 | 086 | [Gastos por Telegram: bot propio con IA dentro de Hornera](086-gastos-por-telegram.md) | P2 | L | — | DESCARTADO (v0.68.2: se sigue con WhatsApp; solo quedó el paso 1, la carga de gastos fuera del importador) |
 | 088 | [Gastos por WhatsApp: bot propio con IA y un intermediario en la nube](088-gastos-por-whatsapp.md) | P2 | L | paso 0 (cuentas de Meta y Cloudflare, número) | EN CURSO (pasos 1–3, v0.70.1) |
+| 089 | [El Worker de WhatsApp guarda solo los mensajes al número del bot](089-whatsapp-solo-el-numero-del-bot.md) | P2 | S | 088 | TODO |
 
 Planes 062–065: revisión `improve deep` de los pasos 0–4 del plan 061 (`fba59f6`, 2026-10-23), a hacer antes del paso 5. Descartado: `dbstat` (solo tamaños de páginas, no datos), `sqlite_dbpage` (no está compilado), `pragma_table_info` y `load_extension` (bloqueados por el authorizer, probado); claves de deptos guardadas en `conversacion_ia` (ya están en la misma base, en `depto_clave`); el esquema de `consulta_sql` se arma en cada pregunta (unas 60 consultas a `sqlite_master`, despreciable); tercera copia del patrón `safeStorage` en `electron/main.ts` (no vale abstraerlo).
 
