@@ -91,6 +91,7 @@ interface Edicion {
   ajustar: (r: ReservaAjustable) => void;
   movimiento: (m?: Movimiento) => void;
   variables: () => void;
+  aCostos: (concepto: string, esCosto: boolean) => void;
 }
 interface Renglon { key: string; concepto: string; importe: ReactNode; detalle?: ReactNode; total?: boolean }
 // Título de cada sección del detalle, un poco más grande que el texto de las tablas.
@@ -103,18 +104,24 @@ function Detalle({ d, comparacion, movimientos, editar }: { d: LiquidacionDepto;
   const pct = `${(d.comisionPct * 100).toLocaleString('es-AR', { maximumFractionDigits: 2 })}%`;
   const saldo = d.moneda === 'USD' ? r.saldo.usd : r.saldo.ars;
   const enlace = (texto: string, fn?: () => void) => (fn ? <Typography.Link onClick={fn}>{texto}</Typography.Link> : texto);
+  // Los gastos de conceptos que van a Costos ya están sumados en d.comisiones: se muestran aparte.
+  const deCosto = movimientos.filter((m) => m.tipo === 'gasto' && m.es_costo);
+  const varios = movimientos.length - deCosto.length;
+  const costoArs = -deCosto.reduce((s, m) => s + m.importe_ars, 0);
+  const costoUsd = -deCosto.reduce((s, m) => s + m.importe_usd, 0);
+  const gastosACosto = deCosto.length > 0 && <>, gastos {ars(-costoArs)} {usd(-costoUsd)} ({deCosto.length}, abajo)</>;
   const renglones: Renglon[] = [
     { key: 'ing', concepto: 'Ingresos operativos', importe: pesos(c.ingresosOperativos),
       detalle: <>Lo cobrado de las reservas del período{r.ingresos.usd ? ` (${pesos(r.ingresos.ars)} + ${pesos(r.ingresos.usd, 'USD')})` : ''}.{editar && ' Se corrige en cada reserva: Ajustar.'}</> },
     { key: 'cos', concepto: '− Costos', importe: pesos(c.costos),
       detalle: editar
-        ? <>Costos operativos {pesos(-r.costosOperativos)} (tarifas: {enlace('Variables del mes', editar.variables)}) y comisiones OTA/CM {ars(-d.comisiones.ars)} {usd(-d.comisiones.usd)} (en cada reserva: Ajustar).</>
-        : <>Costos operativos {pesos(-r.costosOperativos)} y comisiones OTA/CM {ars(-d.comisiones.ars)} {usd(-d.comisiones.usd)}.</> },
+        ? <>Costos operativos {pesos(-r.costosOperativos)} (tarifas: {enlace('Variables del mes', editar.variables)}) , comisiones OTA/CM {ars(costoArs - d.comisiones.ars)} {usd(costoUsd - d.comisiones.usd)} (en cada reserva: Ajustar){gastosACosto}.</>
+        : <>Costos operativos {pesos(-r.costosOperativos)}, comisiones OTA/CM {ars(costoArs - d.comisiones.ars)} {usd(costoUsd - d.comisiones.usd)}{gastosACosto}.</> },
     { key: 'bru', concepto: 'Base de honorarios', importe: pesos(c.baseHonorarios), total: true },
     { key: 'hon', concepto: `− Honorarios (${pct})`, importe: pesos(c.honorarios), detalle: editar ? 'Comisión del depto: Deptos → Variables.' : undefined },
     { key: 'ini', concepto: 'Valor liquidación inicial', importe: pesos(c.valorInicial), total: true },
     { key: 'exc', concepto: '− Gastos Varios', importe: pesos(c.excepcionales),
-      detalle: <>Gastos del depto y adelantos al propietario del mes ({movimientos.length}, abajo){editar && <> · {enlace('Agregar', () => editar.movimiento())}</>}.</> },
+      detalle: <>Gastos del depto y adelantos al propietario del mes ({varios}, abajo){editar && <> · {enlace('Agregar', () => editar.movimiento())}</>}.</> },
     { key: 'fin', concepto: 'Valor liquidación final', importe: pesos(c.valorFinal), total: true },
     { key: 'ant', concepto: 'Saldo mes anterior', importe: <>{ars(d.saldoAnterior.ars)} {usd(d.saldoAnterior.usd)}</> },
     // La cuenta ya está en pesos: solo el que liquida en dólares tiene un paso más.
@@ -213,11 +220,24 @@ function Detalle({ d, comparacion, movimientos, editar }: { d: LiquidacionDepto;
         <Table<Movimiento> size="small" pagination={false} rowKey="id" dataSource={movimientos} columns={[
           { title: 'Fecha', dataIndex: 'fecha', width: 110 },
           { title: 'Tipo', dataIndex: 'tipo', render: (v: string) => TIPOS[v] ?? v },
-          { title: 'Concepto', dataIndex: 'concepto' },
+          { title: 'Concepto', dataIndex: 'concepto', render: (v: string | null, m) => <>{v}{m.tipo === 'gasto' && m.es_costo ? <Tag style={{ marginLeft: 8 }}>En Costos</Tag> : null}</> },
           { title: 'Detalle', dataIndex: 'detalle', ellipsis: true },
           { title: 'ARS', dataIndex: 'importe_ars', ...derecha, render: ars },
           { title: 'USD', dataIndex: 'importe_usd', ...derecha, render: usd },
-          ...(editar ? [{ title: '', key: 'ed', width: 80, render: (_: unknown, m: Movimiento) => <Button size="small" onClick={() => editar.movimiento(m)}>Editar</Button> }] : []),
+          ...(editar ? [{ title: '', key: 'ed', width: 240, render: (_: unknown, m: Movimiento) => (
+            <Space>
+              <Button size="small" onClick={() => editar.movimiento(m)}>Editar</Button>
+              {m.tipo === 'gasto' && m.concepto && (
+                <Popconfirm title={m.es_costo ? `¿"${m.concepto}" a Gastos Varios?` : `¿"${m.concepto}" a Costos?`}
+                  description={m.es_costo
+                    ? 'Todos los gastos con este concepto se restan después de los honorarios. Solo cambian los meses abiertos.'
+                    : 'Todos los gastos con este concepto se restan antes de los honorarios, como las comisiones. Solo cambian los meses abiertos.'}
+                  okText="Pasar" cancelText="Cancelar" onConfirm={() => editar.aCostos(m.concepto!, !m.es_costo)}>
+                  <Button size="small">{m.es_costo ? 'Pasar a Gastos Varios' : 'Pasar a Costos'}</Button>
+                </Popconfirm>
+              )}
+            </Space>
+          ) }] : []),
         ]} />
       )}
     </Space>
@@ -475,6 +495,8 @@ export function Liquidacion() {
             editar={periodo?.estado === 'abierto' ? {
               ajustar: setAjustando, variables: () => setVariables(true),
               movimiento: (m) => setMovimiento({ depto: d.codigo, editando: m }),
+              aCostos: (concepto, esCosto) => enviar('conceptos/costo', 'PUT', { nombre: concepto, es_costo: esCosto })
+                .then(() => mes && calcular(mes), (e) => setError(e instanceof Error ? e.message : String(e))),
             } : undefined} />,
         }} />
     </Space>

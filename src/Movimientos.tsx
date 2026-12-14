@@ -13,6 +13,7 @@ export interface Movimiento {
   id: number; fecha: string; depto: string | null; tipo: string; concepto: string | null; detalle: string | null;
   importe_ars: number; importe_usd: number; cuenta_id: number | null; cuenta: string | null; estado: string; transferencia_grupo: number | null;
   adjunto_id?: number | null;
+  es_costo: number;  // 1 = el concepto va a Costos (antes de honorarios), no a Gastos Varios
 }
 
 export const TIPOS: Record<string, string> = {

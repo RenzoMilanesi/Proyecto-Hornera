@@ -13,6 +13,8 @@ export interface LineaHoja {
   tarifa: number; tarifaPeriodo: number; pagoPlataformaUsd: number;
 }
 
+type MovimientoHoja = { fecha: string; tipo: string; concepto: string | null; detalle: string | null; ars: number; usd: number };
+
 export interface Hoja {
   empresa: { administrador: string; cuit: string; direccion: string; telefono: string; email: string };
   mes: string; estado: string; inicio: string; cierre: string; cambio: number;
@@ -22,8 +24,9 @@ export interface Hoja {
   resumen: CuentaLiquidacion;
   noches: { total: number; disponibles: number; noDisponibles: number; propietario: number; ocupadas: number; reservas: number };
   detalle: {
-    ingresos: Importe; costos: number; comisiones: Importe; honorarios: number; saldoAnterior: Importe;
-    movimientos: { fecha: string; tipo: string; concepto: string | null; detalle: string | null; ars: number; usd: number }[];
+    ingresos: Importe; costos: number; comisiones: Importe; honorarios: number; saldoAnterior: Importe; // comisiones: OTA/CM
+    movimientos: MovimientoHoja[];
+    gastosCosto: MovimientoHoja[];  // gastos de conceptos que van a Costos (antes de honorarios)
     conversion: Importe; saldo: Importe; // saldo final, después de los pagos de liquidación
     saldadoFuera: { fecha: string; nota: string | null } | null; // saldado por fuera de la app: el saldo final queda en 0
   };
@@ -46,11 +49,15 @@ export function hojaDepto(db: DatabaseSync, mes: string, codigo: string): Hoja {
     administrador: conf.get('empresa.administrador') ?? '', cuit: conf.get('empresa.cuit') ?? '', direccion: conf.get('empresa.direccion') ?? '',
     telefono: conf.get('empresa.telefono') ?? '', email: conf.get('empresa.email') ?? '',
   };
-  const movimientos = db.prepare(`
-    SELECT m.fecha, m.tipo, c.nombre AS concepto, m.detalle, m.importe_ars AS ars, m.importe_usd AS usd
+  const todos = db.prepare(`
+    SELECT m.fecha, m.tipo, c.nombre AS concepto, m.detalle, m.importe_ars AS ars, m.importe_usd AS usd,
+           (m.tipo = 'gasto' AND m.es_costo = 1) AS costo
     FROM movimiento m LEFT JOIN concepto c ON c.id = m.concepto_id
     WHERE m.periodo_id = ? AND m.depto_id = ? AND m.estado = 'vigente' AND m.tipo <> 'saldo_inicial'
-    ORDER BY m.fecha, m.id`).all(p.id, d.id) as Hoja['detalle']['movimientos'];
+    ORDER BY m.fecha, m.id`).all(p.id, d.id) as (MovimientoHoja & { costo: number })[];
+  // La marca es la del gasto (movimiento.es_costo): en un mes cerrado, la que tenía al cerrar.
+  const movimientos = todos.filter((m) => !m.costo).map(({ costo, ...m }) => m);
+  const gastosCosto = todos.filter((m) => m.costo).map(({ costo, ...m }) => m);
 
   let cambio: number, comisionPct: number, ingresos: Importe, costos: number, comisiones: Importe, bruto: number;
   let honorarios: number, saldoAnterior: Importe, conversion: Importe, saldoAntesDePagar: Importe, gastosDirectos: number;
@@ -109,7 +116,8 @@ export function hojaDepto(db: DatabaseSync, mes: string, codigo: string): Hoja {
     resumen: cuentaLiquidacion(bruto, gastosDirectos, honorarios, excepcionales, cambio),
     noches: { total: dias(p.fecha_inicio, p.fecha_cierre_reservas), ...noches },
     detalle: {
-      ingresos, costos, comisiones, honorarios, saldoAnterior, movimientos, conversion,
+      ingresos, costos, honorarios, saldoAnterior, movimientos, gastosCosto, conversion,
+      comisiones: gastosCosto.reduce((s, m) => ({ ars: s.ars + m.ars, usd: s.usd + m.usd }), comisiones), // sin los gastos de Costos
       saldo: saldadoFuera ? { ars: 0, usd: 0 } : { ars: saldoAntesDePagar.ars + pagosLiq.ars, usd: saldoAntesDePagar.usd + pagosLiq.usd },
       saldadoFuera,
     },

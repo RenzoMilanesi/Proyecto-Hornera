@@ -211,6 +211,9 @@ function ImprimirHoja({ parametros }: { parametros: URLSearchParams }) {
           <tr><td>{mm}</td><td>Ingresos por reservas {mesTexto(h.mes)}</td><td /><td className="n">{ars(h.detalle.ingresos.ars)}</td><td className="n">{usd(h.detalle.ingresos.usd)}</td></tr>
           <tr><td>{mm}</td><td>Costos operativos por reservas (limp., lav., otros)</td><td /><td className="n">{ars(-h.detalle.costos)}</td><td className="n">{usd(0)}</td></tr>
           <tr><td>{mm}</td><td>Comisiones OTAs/agentes/CM</td><td /><td className="n">{ars(-h.detalle.comisiones.ars)}</td><td className="n">{usd(-h.detalle.comisiones.usd)}</td></tr>
+          {h.detalle.gastosCosto.map((m, i) => (
+            <tr key={`c${i}`}><td>{fecha(m.fecha)}</td><td>{m.concepto ?? ''}</td><td>{m.detalle ?? ''}</td><td className="n">{ars(m.ars)}</td><td className="n">{usd(m.usd)}</td></tr>
+          ))}
           <tr><td>{mm}</td><td>Honorarios</td><td /><td className="n">{ars(h.detalle.honorarios)}</td><td className="n">{usd(0)}</td></tr>
           <tr><td>{fecha(h.inicio)}</td><td>Saldo mes anterior</td><td /><td className="n">{ars(h.detalle.saldoAnterior.ars)}</td><td className="n">{usd(h.detalle.saldoAnterior.usd)}</td></tr>
           {h.detalle.movimientos.map((m, i) => (

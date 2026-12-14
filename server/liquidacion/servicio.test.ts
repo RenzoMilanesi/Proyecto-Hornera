@@ -7,6 +7,8 @@ import { abrirDb } from '../db.ts';
 import { importarExcel } from '../importador/excel.ts';
 import { liquidarPeriodo } from './servicio.ts';
 import { armarAbrilEnBase } from './abril-en-base.ts';
+import { hojaDepto } from './hoja.ts';
+import { marcarConceptoCosto } from '../movimientos.ts';
 
 const periodo = (db: DatabaseSync, mes: string, inicio: string, cierre: string, estado: string, cotizacion: number | null) => db.prepare(`
   INSERT INTO periodo(mes, fecha_inicio, fecha_cierre_reservas, fecha_corte_gastos, fecha_pago, usd_cotizacion, usd_descuento_pct,
@@ -114,6 +116,77 @@ test('la comisión de una reserva que cruza de mes se cobra solo en el mes en qu
   const comisiones = (mes: string) => liquidarPeriodo(db, mes).deptos[0].comisiones;
   assert.deepEqual(comisiones('2026-04'), { ars: 1000000, usd: 2500 });
   assert.deepEqual(comisiones('2026-05'), { ars: 2000000, usd: 2500 });
+});
+
+test('un gasto de concepto marcado como costo va a Costos (antes de honorarios), no a Gastos Varios', () => {
+  const db = abrirDb(':memory:');
+  periodo(db, '2026-05', '2026-05-01', '2026-06-01', 'abierto', 1000);
+  db.exec(`
+    INSERT INTO propietario(nombre) VALUES ('Propietario Uno');
+    INSERT INTO depto(codigo, nombre, propietario_id) VALUES ('AAA', 'Depto A', 1);
+    INSERT INTO concepto(nombre) VALUES ('Comisión Booking'), ('EPE');
+    INSERT INTO reserva(codigo, depto_id, llegada, salida, huespedes, moneda, raw_json, sincronizada_en, ajuste_ars) VALUES
+      ('R1', 1, '2026-05-10', '2026-05-15', 2, 'ARS', '{}', 'x', 10000000);
+    INSERT INTO movimiento(periodo_id, fecha, depto_id, tipo, concepto_id, importe_ars, creado_en) VALUES
+      (1, '2026-05-08', 1, 'gasto', 1, -2000000, 'x'), (1, '2026-05-09', 1, 'gasto', 2, -300000, 'x');`);
+  const liquidar = () => liquidarPeriodo(db, '2026-05').deptos[0];
+
+  const antes = liquidar();
+  assert.deepEqual(antes.movimientos, { ars: -2300000, usd: 0 });
+  assert.deepEqual(antes.comisiones, { ars: 0, usd: 2500 });
+
+  assert.throws(() => marcarConceptoCosto(db, { nombre: 'Comisión Booking' }), /Falta indicar/);
+  assert.throws(() => marcarConceptoCosto(db, { nombre: 'No existe', es_costo: true }), /No existe el concepto/);
+  marcarConceptoCosto(db, { nombre: 'comisión booking', es_costo: true });
+  const despues = liquidar();
+  assert.deepEqual(despues.movimientos, { ars: -300000, usd: 0 });        // solo EPE queda en Gastos Varios
+  assert.deepEqual(despues.comisiones, { ars: 2000000, usd: 2500 });      // la comisión se suma a Costos
+  // Base = 100.000 − 10.000 de tarifa − 20.000 − USD 25 × 1000 = 45.000 → honorarios 20 % = 9.000 (antes 13.000).
+  assert.deepEqual([antes.resultado.honorarios, despues.resultado.honorarios], [-1300000, -900000]);
+  // Al propietario le queda más: la comisión ya no paga honorarios.
+  assert.equal(despues.resultado.saldo.ars - antes.resultado.saldo.ars, 400000);
+
+  // El PDF: la comisión va en su renglón entre los costos, separada de las de OTA/CM, y no en Gastos Varios.
+  const h = hojaDepto(db, '2026-05', 'AAA');
+  assert.deepEqual(h.detalle.gastosCosto.map((m) => m.concepto), ['Comisión Booking']);
+  assert.deepEqual(h.detalle.movimientos.map((m) => m.concepto), ['EPE']);
+  assert.deepEqual(h.detalle.comisiones, { ars: 0, usd: 2500 });
+  assert.equal(h.resumen.excepcionales, -300000);
+});
+
+test('marcar un concepto como costo no cambia los meses cerrados; los gastos nuevos toman la marca', () => {
+  const db = abrirDb(':memory:');
+  const abril = periodo(db, '2026-04', '2026-04-01', '2026-05-01', 'abierto', 1000).id;
+  const mayo = periodo(db, '2026-05', '2026-05-01', '2026-06-01', 'abierto', 1000).id;
+  db.exec(`
+    INSERT INTO propietario(nombre) VALUES ('Propietario Uno');
+    INSERT INTO depto(codigo, nombre, propietario_id) VALUES ('AAA', 'Depto A', 1);
+    INSERT INTO concepto(nombre) VALUES ('Comisión Booking');`);
+  const gasto = db.prepare(`INSERT INTO movimiento(periodo_id, fecha, depto_id, tipo, concepto_id, importe_ars, creado_en) VALUES (?, ?, 1, 'gasto', 1, -2000000, 'x')`);
+  gasto.run(abril, '2026-04-08');
+  gasto.run(mayo, '2026-05-08');
+  // Abril se cerró con la comisión en Gastos Varios.
+  db.prepare(`
+    INSERT INTO liquidacion(periodo_id, depto_id, cambio, comision_pct, noches_disponibles, noches_ocupadas, cant_reservas,
+      ingresos_ars, ingresos_usd, costos_operativos, comisiones_ars, comisiones_usd, bruto, honorarios, saldo_anterior_ars,
+      saldo_anterior_usd, movimientos_ars, movimientos_usd, conversion_ars, conversion_usd, saldo_final_ars, saldo_final_usd, calculada_en)
+    VALUES (?, 1, 1000, 0.2, 30, 0, 0, 0, 0, 0, 0, 2500, -2500000, 0, 0, 0, -2000000, 0, 0, 0, -4500000, 0, 'x')`).run(abril);
+  db.prepare(`UPDATE periodo SET estado = 'cerrado' WHERE id = ?`).run(abril);
+
+  marcarConceptoCosto(db, { nombre: 'Comisión Booking', es_costo: true });
+
+  const h = hojaDepto(db, '2026-04', 'AAA');
+  assert.deepEqual(h.detalle.gastosCosto, []);
+  assert.deepEqual(h.detalle.movimientos.map((m) => m.concepto), ['Comisión Booking']);
+  assert.deepEqual(h.detalle.comisiones, { ars: 0, usd: 2500 });
+  assert.equal(h.resumen.excepcionales, -2000000);
+  // Mayo (abierto) sí cambia, y un gasto nuevo con ese concepto nace en Costos.
+  assert.deepEqual(liquidarPeriodo(db, '2026-05').deptos[0].comisiones, { ars: 2000000, usd: 2500 });
+  gasto.run(mayo, '2026-05-09');
+  assert.deepEqual(liquidarPeriodo(db, '2026-05').deptos[0].comisiones, { ars: 4000000, usd: 2500 });
+  // Cambiarle el concepto lo vuelve a Gastos Varios.
+  db.exec(`INSERT INTO concepto(nombre) VALUES ('EPE'); UPDATE movimiento SET concepto_id = 2 WHERE fecha = '2026-05-09'`);
+  assert.deepEqual(liquidarPeriodo(db, '2026-05').deptos[0].movimientos, { ars: -2000000, usd: 0 });
 });
 
 test('avisa si el saldo se arrastra desde un mes que no es el anterior', () => {

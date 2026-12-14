@@ -16,7 +16,7 @@ export interface LiquidacionDepto {
   nochesNoDisponibles: number;
   saldoAnterior: Importe;
   movimientos: Importe;                       // del período, sin saldo inicial ni pagos de liquidación
-  comisiones: Importe;                        // fee del channel manager + las cargadas en las reservas
+  comisiones: Importe;                        // fee del channel manager + las cargadas en las reservas + gastos que van a Costos
   // Mismo orden que resultado.reservas. `comision`: la que esta reserva suma en este período.
   // Los ajustes y la observación, para abrir "Ajustes de la reserva" desde el detalle.
   reservas: {
@@ -101,9 +101,11 @@ export function liquidarPeriodo(db: DatabaseSync, mes: string): LiquidacionPerio
     FROM reserva r LEFT JOIN plataforma pl ON pl.id = r.plataforma_id
     WHERE r.depto_id = :depto AND r.excluida = 0 AND r.cancelada = 0 AND ${SQL_EN_PERIODO}
     ORDER BY r.llegada, r.codigo`);
+  // costo = 1: gasto de un concepto que va a Costos (antes de honorarios), no a Gastos Varios.
   const movimientosDe = db.prepare(`
-    SELECT tipo, importe_ars AS ars, importe_usd AS usd FROM movimiento
-    WHERE periodo_id = ? AND depto_id = ? AND estado = 'vigente' AND tipo <> 'liquidacion'`);
+    SELECT m.tipo, m.importe_ars AS ars, m.importe_usd AS usd, (m.tipo = 'gasto' AND m.es_costo = 1) AS costo
+    FROM movimiento m
+    WHERE m.periodo_id = ? AND m.depto_id = ? AND m.estado = 'vigente' AND m.tipo <> 'liquidacion'`);
   const nochesBloqueadas = db.prepare(`
     SELECT COALESCE(SUM(MAX(0, julianday(MIN(hasta, :cierre)) - julianday(MAX(desde, :inicio)))), 0) AS n
     FROM bloqueo WHERE depto_id = :depto AND estado = 'vigente'`);
@@ -111,11 +113,14 @@ export function liquidarPeriodo(db: DatabaseSync, mes: string): LiquidacionPerio
   const resultado: LiquidacionDepto[] = [];
   for (const d of deptos) {
     const reservas = reservasDe.all({ depto: d.id, inicio: p.fecha_inicio, cierre: p.fecha_cierre_reservas }) as any[];
-    const movimientos = movimientosDe.all(p.id, d.id) as { tipo: string; ars: number; usd: number }[];
+    const todos = movimientosDe.all(p.id, d.id) as { tipo: string; ars: number; usd: number; costo: number }[];
+    const movimientos = todos.filter((m) => !m.costo);
+    // Los gastos que van a Costos se suman a las comisiones (positivas): así se guardan al cerrar, sin columna nueva.
+    const gastosCosto = todos.filter((m) => m.costo).reduce((s, m) => ({ ars: s.ars - m.ars, usd: s.usd - m.usd }), CERO);
     // Un "Saldo mes anterior" cargado en el período (migración) reemplaza al arrastre calculado.
     const iniciales = movimientos.filter((m) => m.tipo === 'saldo_inicial');
     const saldoAnterior = iniciales.length ? iniciales.reduce(sumar, CERO) : (saldos.get(d.id) ?? CERO);
-    const conMovimiento = movimientos.length > 0 || saldoAnterior.ars !== 0 || saldoAnterior.usd !== 0;
+    const conMovimiento = todos.length > 0 || saldoAnterior.ars !== 0 || saldoAnterior.usd !== 0;
     // Inactivo (como en Stays, ver stays/sync.ts, o a mano): oculto siempre, aunque tenga plata; se avisa.
     // Los meses cerrados no pasan por acá (liquidacionGuardada): su historia no cambia.
     if (d.estado !== 'activo') {
@@ -129,7 +134,7 @@ export function liquidarPeriodo(db: DatabaseSync, mes: string): LiquidacionPerio
     const fee = d.cm_fee_usd_override ?? p.cm_fee_usd;
     const comisionDe = (x: any): Importe => (x.llegada >= p.fecha_inicio && x.llegada < p.fecha_cierre_reservas
       ? { ars: x.ajuste_comision_ars, usd: x.ajuste_comision_usd } : CERO);
-    const comisiones = reservas.reduce((s, x) => sumar(s, comisionDe(x)), { ars: 0, usd: fee });
+    const comisiones = reservas.reduce((s, x) => sumar(s, comisionDe(x)), sumar(gastosCosto, { ars: 0, usd: fee }));
     const nochesNoDisponibles = Math.round((nochesBloqueadas.get({ depto: d.id, inicio: p.fecha_inicio, cierre: p.fecha_cierre_reservas }) as { n: number }).n);
 
     const r = liquidar({

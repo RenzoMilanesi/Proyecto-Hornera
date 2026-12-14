@@ -15,7 +15,7 @@ import { SQL_EN_PERIODO } from './periodo.ts';
 import { compararConExcel, guardarTolerancia, leerTolerancia } from './liquidacion/comparar.ts';
 import { auditar, conIa, listarAuditoria, nombrePc, pcActual } from './auditoria.ts';
 import { actualizarCotizacion, type Fetch } from './cotizacion.ts';
-import { anularMovimiento, crearMovimiento, editarMovimiento, listarMovimientos, transferir } from './movimientos.ts';
+import { anularMovimiento, crearMovimiento, editarMovimiento, listarMovimientos, marcarConceptoCosto, transferir } from './movimientos.ts';
 import { cerrarPeriodo, reabrirPeriodo } from './liquidacion/cierre.ts';
 import { desmarcarSaldadoFuera, excelTransferencias, listarTransferencias, pagarLiquidacion, saldarFuera, saldarFueraHasta } from './liquidacion/pagos.ts';
 import { hojaDepto } from './liquidacion/hoja.ts';
@@ -494,6 +494,9 @@ export function crearApp(db: DatabaseSync, version: string, opciones: { credenci
   app.get('/api/conceptos', (_req, res) => {
     res.json(db.prepare('SELECT id, nombre FROM concepto WHERE activo = 1 ORDER BY nombre').all());
   });
+  // Los gastos de depto de este concepto van a Costos (antes de honorarios) o a Gastos Varios. Los meses
+  // cerrados no cambian: su liquidación ya está guardada.
+  app.put('/api/conceptos/costo', (req, res) => intentar(res, () => marcarConceptoCosto(db, req.body ?? {})));
 
   // ---- Cuentas y medios de pago de Stays
   app.get('/api/cuentas', (_req, res) => { res.json(listarCuentas(db)); });

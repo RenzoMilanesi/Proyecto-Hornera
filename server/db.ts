@@ -487,6 +487,14 @@ LEFT JOIN (SELECT cuenta_id, MIN(fecha) AS desde FROM movimiento
        creado_en   TEXT    NOT NULL
    ) STRICT;
    CREATE INDEX ix_mensaje_whatsapp_contacto ON mensaje_whatsapp(contacto, creado_en);`,
+  `ALTER TABLE concepto ADD COLUMN es_costo INTEGER NOT NULL DEFAULT 0 CHECK (es_costo IN (0,1));
+   ALTER TABLE movimiento ADD COLUMN es_costo INTEGER NOT NULL DEFAULT 0 CHECK (es_costo IN (0,1));
+   CREATE TRIGGER tr_mov_es_costo_ins AFTER INSERT ON movimiento BEGIN
+       UPDATE movimiento SET es_costo = COALESCE((SELECT es_costo FROM concepto WHERE id = NEW.concepto_id), 0) WHERE id = NEW.id;
+   END;
+   CREATE TRIGGER tr_mov_es_costo_upd AFTER UPDATE OF concepto_id ON movimiento BEGIN
+       UPDATE movimiento SET es_costo = COALESCE((SELECT es_costo FROM concepto WHERE id = NEW.concepto_id), 0) WHERE id = NEW.id;
+   END;`,
 ];
 export const VERSION_ESQUEMA = MIGRACIONES.length + 1;
 

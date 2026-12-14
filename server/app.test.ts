@@ -227,7 +227,7 @@ test('una base del esquema 1 migrada queda igual que una base nueva', (t) => {
   // ni la marca de saldado por fuera (16 → 17) ni los gastos ajenos (17 → 18) ni la ficha del depto (18 → 19) ni la limpieza (19 → 20)
   // ni las conversaciones del asistente (20 → 21) ni sus propuestas, los adjuntos y la marca "con IA" (22 → 23)
   // ni el % de comisión estimada del medio de pago (23 → 24) ni los resúmenes de tarjeta (25 → 26) ni los mails (26 → 27)
-  // ni el estado manual del depto (27 → 28) ni el bot de WhatsApp (29 → 30).
+  // ni el estado manual del depto (27 → 28) ni el bot de WhatsApp (29 → 30) ni los conceptos que van a Costos (30 → 31).
   const actual = readFileSync(new URL('../schema.sql', import.meta.url), 'utf8');
   const v1 = actual
     .replace(/^\s*(-- Datos para facturarle|-- que vienen del Excel en texto libre|fiscal_).*\r?\n/gm, '')
@@ -238,6 +238,8 @@ test('una base del esquema 1 migrada queda igual que una base nueva', (t) => {
     .replace(/^\s*fotos .*\r?\n/m, '')
     .replace(/^\s*notas .*-- ficha:.*\r?\n/m, '')
     .replace(/^\s*estado_manual .*\r?\n/m, '') // 27 → 28
+    .replace(/^\s*(-- 1 = sus gastos de depto van a Costos|es_costo |-- Gasto que va a Costos|-- Marcar un concepto después).*\r?\n/gm, '') // 30 → 31
+    .replace(/CREATE TRIGGER tr_mov_es_costo_[\s\S]*?END;/g, '')
     .replace(/CREATE TABLE depto_(servicio|clave|contacto) \([^;]*;|CREATE INDEX ix_(servicio|clave|contacto)_[^;]*;/g, '')
     .replace(/,\s*\r?\n\s*stays_owner_id .*\r?\n/, '\n')
     .replace(/CREATE UNIQUE INDEX uq_propietario_stays[^;]*;/, '')
@@ -290,6 +292,7 @@ test('una base del esquema 1 conserva sus datos al migrar', (t) => {
              accion TEXT NOT NULL, antes_json TEXT, despues_json TEXT) STRICT; -- y la 15 → 16 la rehace
            CREATE TABLE medio_pago (id INTEGER PRIMARY KEY, descuenta_comision INTEGER NOT NULL DEFAULT 0) STRICT; -- y la 23 → 24 (y su vista)
            CREATE TABLE pago (id INTEGER PRIMARY KEY, medio_pago_id INTEGER, tipo TEXT, estado TEXT, descripcion TEXT, importe INTEGER, comision INTEGER) STRICT;
+           CREATE TABLE concepto (id INTEGER PRIMARY KEY, nombre TEXT) STRICT; -- y la 30 → 31
            INSERT INTO auditoria VALUES (1, '2026-04-02 10:00:00', 'PC-1', 'movimiento', 1, 'alta', NULL, '{}');
            INSERT INTO propietario VALUES (1, 'ARS');
            INSERT INTO depto(id, codigo, nombre, estado, propietario_id, comision_pct, tipo_administracion) VALUES
@@ -628,6 +631,8 @@ test('migración 21 → 22: los sellos pasan a ISO con offset y los UTC a hora l
     .replace(/despues_json TEXT,\s*\r?\n\s*con_ia .*\r?\n/, 'despues_json TEXT\n')
     .replace(/^\s*comision_pct\s+REAL .*-- estimada.*\r?\n/m, '')
     .replace(/^\s*estado_manual .*\r?\n/m, '') // 27 → 28
+    .replace(/^\s*(-- 1 = sus gastos de depto van a Costos|es_costo |-- Gasto que va a Costos|-- Marcar un concepto después).*\r?\n/gm, '') // 30 → 31
+    .replace(/CREATE TRIGGER tr_mov_es_costo_[\s\S]*?END;/g, '')
     .replace(/CREATE VIEW v_pago_liquidable AS[\s\S]*?\) x;/, ''));
   vieja.exec(`
     INSERT INTO periodo(mes, fecha_inicio, fecha_cierre_reservas, fecha_corte_gastos, fecha_pago, costo_hora_limpieza, servicio_limpieza,

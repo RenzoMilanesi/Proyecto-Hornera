@@ -182,6 +182,8 @@ CREATE TABLE concepto (
     nombre      TEXT    NOT NULL,                 -- EPE, Expensas, Cerrajería, Viáticos...
     grupo       TEXT,                             -- Gastos Administración, Honorarios, Impuestos...
     activo      INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0,1)),
+    -- 1 = sus gastos de depto van a Costos (antes de honorarios), no a Gastos Varios. Ej.: Comisión Booking.
+    es_costo    INTEGER NOT NULL DEFAULT 0 CHECK (es_costo IN (0,1)),
     CONSTRAINT uq_concepto_nombre UNIQUE (nombre)
 ) STRICT;
 
@@ -351,6 +353,7 @@ CREATE TABLE movimiento (
     estado               TEXT    NOT NULL DEFAULT 'vigente' CHECK (estado IN ('vigente','anulado')),
     creado_en            TEXT    NOT NULL,
     origen               TEXT,                   -- fila de un Excel importado (gastos varios): no se vuelve a importar
+    es_costo             INTEGER NOT NULL DEFAULT 0 CHECK (es_costo IN (0,1)), -- copia de concepto.es_costo al cargar: congela los meses cerrados
     CONSTRAINT ck_mov_importe CHECK (importe_ars <> 0 OR importe_usd <> 0),
     CONSTRAINT fk_mov_periodo FOREIGN KEY (periodo_id) REFERENCES periodo(id) ON DELETE RESTRICT ON UPDATE CASCADE,
     CONSTRAINT fk_mov_depto FOREIGN KEY (depto_id) REFERENCES depto(id) ON DELETE RESTRICT ON UPDATE CASCADE,
@@ -511,6 +514,15 @@ CREATE TRIGGER tr_mov_periodo_cerrado_del BEFORE DELETE ON movimiento
 WHEN (SELECT estado FROM periodo WHERE id = OLD.periodo_id) = 'cerrado'
 BEGIN
     SELECT RAISE(ABORT, 'periodo cerrado: los movimientos no se borran');
+END;
+
+-- Gasto que va a Costos (antes de honorarios): toma la marca del concepto al cargarlo o al cambiarle el concepto.
+-- Marcar un concepto después solo cambia los gastos de meses abiertos (marcarConceptoCosto).
+CREATE TRIGGER tr_mov_es_costo_ins AFTER INSERT ON movimiento BEGIN
+    UPDATE movimiento SET es_costo = COALESCE((SELECT es_costo FROM concepto WHERE id = NEW.concepto_id), 0) WHERE id = NEW.id;
+END;
+CREATE TRIGGER tr_mov_es_costo_upd AFTER UPDATE OF concepto_id ON movimiento BEGIN
+    UPDATE movimiento SET es_costo = COALESCE((SELECT es_costo FROM concepto WHERE id = NEW.concepto_id), 0) WHERE id = NEW.id;
 END;
 
 -- Un movimiento con cuenta solo puede tener importe en la moneda de esa cuenta

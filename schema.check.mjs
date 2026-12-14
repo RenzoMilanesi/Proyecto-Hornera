@@ -167,6 +167,7 @@ falla(`INSERT INTO auditoria(fecha, pc, tabla, accion) VALUES ('x', 'Lautaro', '
 
 // Ficha del depto: el vencimiento va completo (día, cada cuántos meses y desde qué mes) o no va
 run(`INSERT INTO concepto(nombre) VALUES ('EPE')`);
+falla(`UPDATE concepto SET es_costo = 2`, 'CHECK'); // concepto que va a Costos: 0 o 1
 run(`INSERT INTO depto_servicio(depto_id, concepto_id, dia, cada_meses, mes_desde) VALUES (1, 1, 15, 2, 1)`);
 run(`INSERT INTO depto_servicio(depto_id, concepto_id, paga) VALUES (1, 1, 'propietario')`);
 falla(`INSERT INTO depto_servicio(depto_id, concepto_id, dia) VALUES (1, 1, 15)`, 'ck_servicio_vence');
@@ -244,5 +245,21 @@ falla(msjWa('w1', 'otro'), 'CHECK');
 run(msjWa('w1', 'cargado'));
 falla(msjWa('w1', 'error'), 'UNIQUE');
 falla(msjWa('w2', 'error', '999'), 'FOREIGN KEY');
+
+// Gasto que va a Costos: toma la marca del concepto al cargarlo y al cambiarle el concepto
+run(`INSERT INTO periodo(mes, fecha_inicio, fecha_cierre_reservas, fecha_corte_gastos, fecha_pago,
+      costo_hora_limpieza, servicio_limpieza, servicio_lavanderia, prestamo_blanqueria, gestion_operativa,
+      mantenimiento, tarifa_base, adicional_huesped, cargo_tramo_1, cargo_tramo_2, cm_fee_usd)
+     VALUES ('2027-01','2027-01-01','2027-02-01','2027-01-28','2027-02-10',1,1,1,1,1,1,1,1,1,1,0)`);
+const perCosto = db.prepare(`SELECT id FROM periodo WHERE mes = '2027-01'`).get().id;
+run(`INSERT INTO concepto(nombre, es_costo) VALUES ('Comisión Booking', 1)`);
+const booking = db.prepare(`SELECT id FROM concepto WHERE nombre = 'Comisión Booking'`).get().id;
+const gastoCosto = Number(db.prepare(`INSERT INTO movimiento(periodo_id, fecha, depto_id, tipo, concepto_id, importe_ars, creado_en)
+  VALUES (?, '2027-01-05', 1, 'gasto', ?, -100, 'x')`).run(perCosto, booking).lastInsertRowid);
+const marca = () => db.prepare('SELECT es_costo FROM movimiento WHERE id = ?').get(gastoCosto).es_costo;
+assert.equal(marca(), 1);
+run(`UPDATE movimiento SET concepto_id = NULL WHERE id = ${gastoCosto}`);
+assert.equal(marca(), 0);
+falla(`UPDATE movimiento SET es_costo = 2 WHERE id = ${gastoCosto}`, 'CHECK');
 
 console.log('schema OK');

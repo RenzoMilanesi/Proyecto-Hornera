@@ -49,6 +49,24 @@ export function conceptoId(db: DatabaseSync, nombre: string | null): number | nu
   return fila?.id ?? Number(db.prepare('INSERT INTO concepto(nombre) VALUES (?)').run(n).lastInsertRowid);
 }
 
+// Los gastos de depto del concepto van a Costos (antes de honorarios) o a Gastos Varios (después).
+export function marcarConceptoCosto(db: DatabaseSync, d: { nombre?: unknown; es_costo?: unknown }) {
+  if (typeof d.es_costo !== 'boolean') throw new Error('Falta indicar si va a Costos.');
+  const c = typeof d.nombre === 'string'
+    ? db.prepare('SELECT id, es_costo FROM concepto WHERE lower(nombre) = lower(?)').get(d.nombre.trim()) as { id: number; es_costo: number } | undefined
+    : undefined;
+  if (!c) throw new Error(`No existe el concepto ${String(d.nombre ?? '')}.`);
+  const nuevo = d.es_costo ? 1 : 0;
+  // Los meses cerrados no cambian: su liquidación ya está guardada con la marca de entonces. Se actualizan los
+  // abiertos aunque el concepto ya tenga la marca: un mes reabierto puede traer gastos con la de antes.
+  enTransaccion(db, () => {
+    db.prepare(`UPDATE movimiento SET es_costo = ? WHERE concepto_id = ? AND periodo_id IN (SELECT id FROM periodo WHERE estado = 'abierto')`).run(nuevo, c.id);
+    if (c.es_costo === nuevo) return;
+    db.prepare('UPDATE concepto SET es_costo = ? WHERE id = ?').run(nuevo, c.id);
+    auditar(db, 'concepto', c.id, 'modificacion', { es_costo: c.es_costo }, { es_costo: nuevo });
+  });
+}
+
 // Valida y traduce a columnas. Los errores son mensajes para mostrar tal cual.
 function validar(db: DatabaseSync, d: DatosMovimiento) {
   const periodoId = periodoAbierto(db, d.mes);
@@ -188,7 +206,7 @@ export function transferir(db: DatabaseSync, t: DatosTransferencia): number {
 
 export function listarMovimientos(db: DatabaseSync, mes: string) {
   return db.prepare(`
-    SELECT m.id, m.fecha, d.codigo AS depto, m.tipo, c.nombre AS concepto, m.detalle, m.importe_ars, m.importe_usd,
+    SELECT m.id, m.fecha, d.codigo AS depto, m.tipo, c.nombre AS concepto, m.es_costo, m.detalle, m.importe_ars, m.importe_usd,
            m.cuenta_id, cu.nombre AS cuenta, m.estado, m.transferencia_grupo,
            (SELECT a.id FROM adjunto a WHERE a.movimiento_id = m.id) AS adjunto_id
     FROM movimiento m JOIN periodo p ON p.id = m.periodo_id
