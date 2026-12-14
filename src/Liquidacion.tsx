@@ -108,7 +108,24 @@ function Detalle({ d, cambio, comparacion, movimientos, editar }: { d: Liquidaci
   const enlace = (texto: string, fn?: () => void) => (fn ? <Typography.Link onClick={fn}>{texto}</Typography.Link> : texto);
   // Los gastos de conceptos que van a Costos ya están sumados en d.comisiones: se muestran aparte.
   const deCosto = movimientos.filter((m) => m.tipo === 'gasto' && m.es_costo);
-  const varios = movimientos.length - deCosto.length;
+  const [abiertos, setAbiertos] = useState<string[]>([]); // grupos desplegados: arrancan cerrados
+  const alternar = (g: string) => setAbiertos((a) => (a.includes(g) ? a.filter((x) => x !== g) : [...a, g]));
+  // Un gasto se ve en un solo lugar: en Costos si su concepto va a Costos, si no en Gastos Varios.
+  const deVarios = movimientos.filter((m) => !deCosto.includes(m));
+  const varios = deVarios.length;
+  const pasar = (m: Movimiento) => editar && m.tipo === 'gasto' && m.concepto && (
+    <Popconfirm title={m.es_costo ? `¿"${m.concepto}" a Gastos Varios?` : `¿"${m.concepto}" a Costos?`}
+      description={m.es_costo
+        ? 'Todos los gastos con este concepto se restan después de los honorarios. Solo cambian los meses abiertos.'
+        : 'Todos los gastos con este concepto se restan antes de los honorarios, como las comisiones. Solo cambian los meses abiertos.'}
+      okText="Pasar" cancelText="Cancelar" onConfirm={() => {
+        editar.aCostos(m.concepto!, !m.es_costo);
+        const destino = m.es_costo ? 'exc' : 'cos'; // se abre el destino: ahí aparece el gasto
+        setAbiertos((a) => (a.includes(destino) ? a : [...a, destino]));
+      }}>
+      <Button size="small">{m.es_costo ? 'Pasar a Gastos Varios' : 'Pasar a Costos'}</Button>
+    </Popconfirm>
+  );
   const costoArs = -deCosto.reduce((s, m) => s + m.importe_ars, 0);
   const costoUsd = -deCosto.reduce((s, m) => s + m.importe_usd, 0);
   // Los subrenglones de Costos van en pesos para que sumen el total; las comisiones OTA/CM son lo que falta
@@ -116,8 +133,6 @@ function Detalle({ d, cambio, comparacion, movimientos, editar }: { d: Liquidaci
   const enPesos = (m: Movimiento) => m.importe_ars + m.importe_usd * cambio;
   const comisionesPesos = c.costos + r.costosOperativos - deCosto.reduce((s, m) => s + enPesos(m), 0);
   const ota = { ars: d.comisiones.ars - costoArs, usd: d.comisiones.usd - costoUsd };
-  const [abiertos, setAbiertos] = useState<string[]>([]); // grupos desplegados: arrancan cerrados
-  const alternar = (g: string) => setAbiertos((a) => (a.includes(g) ? a.filter((x) => x !== g) : [...a, g]));
   const renglones: Renglon[] = [
     { key: 'ing', concepto: 'Ingresos operativos', importe: pesos(c.ingresosOperativos),
       detalle: <>Lo cobrado de las reservas del período{r.ingresos.usd ? ` (${pesos(r.ingresos.ars)} + ${pesos(r.ingresos.usd, 'USD')})` : ''}.{editar && ' Se corrige en cada reserva: Ajustar.'}</> },
@@ -127,13 +142,19 @@ function Detalle({ d, cambio, comparacion, movimientos, editar }: { d: Liquidaci
     { key: 'cos-com', de: 'cos', concepto: 'Comisiones OTA/CM', importe: pesos(comisionesPesos),
       detalle: <>Fee del channel manager y las comisiones de las reservas{ota.usd ? <> ({[ars(-ota.ars), usd(-ota.usd)].filter(Boolean).join(' + ')} al cambio)</> : ''}{editar ? '. En cada reserva: Ajustar.' : '.'}</> },
     ...deCosto.map((m) => ({ key: `cos-${m.id}`, de: 'cos', concepto: m.concepto ?? 'Gasto', importe: pesos(enPesos(m)),
-      detalle: <>{m.detalle}{m.importe_usd ? ` (${pesos(m.importe_usd, 'USD')} al cambio)` : ''}</> })),
+      detalle: (
+        <Space wrap>
+          <span>{m.detalle}{m.importe_usd ? ` (${pesos(m.importe_usd, 'USD')} al cambio)` : ''}</span>
+          {editar && <Button size="small" onClick={() => editar.movimiento(m)}>Editar</Button>}
+          {pasar(m)}
+        </Space>
+      ) })),
     { key: 'bru', concepto: 'Base de honorarios', importe: pesos(c.baseHonorarios), total: true },
     { key: 'hon', concepto: `− Honorarios (${pct})`, importe: pesos(c.honorarios), detalle: editar ? 'Comisión del depto: Deptos → Variables.' : undefined },
     { key: 'ini', concepto: 'Valor liquidación inicial', importe: pesos(c.valorInicial), total: true },
     { key: 'exc', concepto: '− Gastos Varios', importe: pesos(c.excepcionales), grupo: varios ? 'exc' : undefined,
       detalle: <>Gastos del depto y adelantos al propietario del mes ({varios}, abajo){editar && <> · {enlace('Agregar', () => editar.movimiento())}</>}.</> },
-    ...movimientos.filter((m) => !deCosto.includes(m)).map((m) => ({ key: `exc-${m.id}`, de: 'exc', concepto: m.concepto ?? TIPOS[m.tipo] ?? m.tipo,
+    ...deVarios.map((m) => ({ key: `exc-${m.id}`, de: 'exc', concepto: m.concepto ?? TIPOS[m.tipo] ?? m.tipo,
       importe: pesos(enPesos(m)),
       detalle: <>{m.tipo !== 'gasto' && `${TIPOS[m.tipo] ?? m.tipo}. `}{m.detalle}{m.importe_usd ? ` (${pesos(m.importe_usd, 'USD')} al cambio)` : ''}</> })),
     { key: 'fin', concepto: 'Valor liquidación final', importe: pesos(c.valorFinal), total: true },
@@ -233,27 +254,19 @@ function Detalle({ d, cambio, comparacion, movimientos, editar }: { d: Liquidaci
         <Titulo>Gastos Varios</Titulo>
         {editar && <Button size="small" onClick={() => editar.movimiento()}>Agregar Nuevo Gasto</Button>}
       </Space>
-      {movimientos.length === 0 && <Typography.Text type="secondary">Sin gastos ni adelantos del depto este mes.</Typography.Text>}
-      {movimientos.length > 0 && (
-        <Table<Movimiento> size="small" pagination={false} rowKey="id" dataSource={movimientos} columns={[
+      {varios === 0 && <Typography.Text type="secondary">Sin gastos ni adelantos del depto este mes{deCosto.length ? ' (los que van a Costos están en la cuenta, arriba)' : ''}.</Typography.Text>}
+      {varios > 0 && (
+        <Table<Movimiento> size="small" pagination={false} rowKey="id" dataSource={deVarios} columns={[
           { title: 'Fecha', dataIndex: 'fecha', width: 110 },
           { title: 'Tipo', dataIndex: 'tipo', render: (v: string) => TIPOS[v] ?? v },
-          { title: 'Concepto', dataIndex: 'concepto', render: (v: string | null, m) => <>{v}{m.tipo === 'gasto' && m.es_costo ? <Tag style={{ marginLeft: 8 }}>En Costos</Tag> : null}</> },
+          { title: 'Concepto', dataIndex: 'concepto' },
           { title: 'Detalle', dataIndex: 'detalle', ellipsis: true },
           { title: 'ARS', dataIndex: 'importe_ars', ...derecha, render: ars },
           { title: 'USD', dataIndex: 'importe_usd', ...derecha, render: usd },
           ...(editar ? [{ title: '', key: 'ed', width: 240, render: (_: unknown, m: Movimiento) => (
             <Space>
               <Button size="small" onClick={() => editar.movimiento(m)}>Editar</Button>
-              {m.tipo === 'gasto' && m.concepto && (
-                <Popconfirm title={m.es_costo ? `¿"${m.concepto}" a Gastos Varios?` : `¿"${m.concepto}" a Costos?`}
-                  description={m.es_costo
-                    ? 'Todos los gastos con este concepto se restan después de los honorarios. Solo cambian los meses abiertos.'
-                    : 'Todos los gastos con este concepto se restan antes de los honorarios, como las comisiones. Solo cambian los meses abiertos.'}
-                  okText="Pasar" cancelText="Cancelar" onConfirm={() => editar.aCostos(m.concepto!, !m.es_costo)}>
-                  <Button size="small">{m.es_costo ? 'Pasar a Gastos Varios' : 'Pasar a Costos'}</Button>
-                </Popconfirm>
-              )}
+              {pasar(m)}
             </Space>
           ) }] : []),
         ]} />
