@@ -68,7 +68,7 @@ interface MensajeMeta {
   text?: { body: string }; image?: { id: string; mime_type?: string; caption?: string };
 }
 interface Webhook {
-  entry?: { changes?: { value?: { contacts?: { wa_id: string; profile?: { name?: string } }[]; messages?: MensajeMeta[] } }[] }[];
+  entry?: { changes?: { value?: { metadata?: { phone_number_id?: string }; contacts?: { wa_id: string; profile?: { name?: string } }[]; messages?: MensajeMeta[] } }[] }[];
 }
 
 async function descargarFoto(env: Env, id: string): Promise<{ media: ArrayBuffer | null; tipo: string | null; error: string | null }> {
@@ -89,6 +89,7 @@ async function recibir(pedido: Request, env: Env) {
   const datos = JSON.parse(new TextDecoder().decode(cuerpo)) as Webhook;
   for (const { changes = [] } of datos.entry ?? []) {
     for (const { value } of changes) {
+      if (value?.metadata?.phone_number_id !== env.PHONE_NUMBER_ID) continue; // la cuenta de Meta puede tener otros números (el de Stays)
       for (const m of value?.messages ?? []) { // los "statuses" (entregado, leído) no interesan
         const ya = await env.DB.prepare('SELECT 1 FROM mensaje WHERE wamid = ?').bind(m.id).first();
         if (ya) continue; // Meta reintenta: no bajar la foto de nuevo

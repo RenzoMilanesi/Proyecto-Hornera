@@ -39,9 +39,9 @@ globalThis.fetch = (async (url: string, init?: RequestInit) => {
 afterEach(() => { pedidos = []; tamañoFoto = 3; });
 process.on('exit', () => { globalThis.fetch = fetchOriginal; });
 
-const webhook = (mensajes: object[], firma?: string) => {
+const webhook = (mensajes: object[], firma?: string, numero = '111') => {
   const cuerpo = JSON.stringify({ object: 'whatsapp_business_account', entry: [{ changes: [{ field: 'messages', value: {
-    contacts: [{ wa_id: '5493410000001', profile: { name: 'Chico Uno' } }], messages: mensajes } }] }] });
+    metadata: { phone_number_id: numero }, contacts: [{ wa_id: '5493410000001', profile: { name: 'Chico Uno' } }], messages: mensajes } }] }] });
   return new Request('https://w.example/webhook', { method: 'POST', body: cuerpo,
     headers: { 'x-hub-signature-256': firma ?? `sha256=${createHmac('sha256', SECRETO).update(cuerpo).digest('hex')}` } });
 };
@@ -86,6 +86,14 @@ test('webhook: la foto se baja al llegar; una de más de 1,9 MB queda con el err
   assert.equal(g.media, null);
   assert.match(String(g.media_error), /1,9 MB/);
   assert.equal(pedidos.length, 1); // solo la consulta del tamaño
+});
+
+test('webhook: un mensaje a otro número de la misma cuenta de Meta (p. ej. el de Stays) no se guarda (plan 089)', async () => {
+  const { d1: base, db } = d1();
+  const r = await worker.fetch(webhook([texto('w1', 'hola, a qué hora es el check-in?'), { from: '5493410000001', id: 'w2', timestamp: '1765000000', type: 'image', image: { id: 'media1' } }], undefined, '222'), entorno(base));
+  assert.equal(r.status, 200);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM mensaje').get()!.n, 0);
+  assert.equal(pedidos.length, 0); // ni siquiera baja la foto
 });
 
 test('webhook: los avisos de entregado/leído no guardan nada', async () => {
