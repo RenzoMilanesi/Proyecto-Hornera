@@ -93,12 +93,13 @@ interface Edicion {
   variables: () => void;
   aCostos: (concepto: string, esCosto: boolean) => void;
 }
-interface Renglon { key: string; concepto: string; importe: ReactNode; detalle?: ReactNode; total?: boolean }
+// sub: lo que compone el renglón de arriba (con sangría y en gris).
+interface Renglon { key: string; concepto: string; importe: ReactNode; detalle?: ReactNode; total?: boolean; sub?: boolean }
 // Título de cada sección del detalle, un poco más grande que el texto de las tablas.
 const Titulo = ({ children }: { children: ReactNode }) => <Typography.Text strong style={{ fontSize: 16 }}>{children}</Typography.Text>;
 type Fila =LiquidacionDepto['resultado']['reservas'][number] & { reserva: LiquidacionDepto['reservas'][number] };
 
-function Detalle({ d, comparacion, movimientos, editar }: { d: LiquidacionDepto; comparacion?: ComparacionDepto; movimientos: Movimiento[]; editar?: Edicion }) {
+function Detalle({ d, cambio, comparacion, movimientos, editar }: { d: LiquidacionDepto; cambio: number; comparacion?: ComparacionDepto; movimientos: Movimiento[]; editar?: Edicion }) {
   const r = d.resultado;
   const c = d.cuenta;
   const pct = `${(d.comisionPct * 100).toLocaleString('es-AR', { maximumFractionDigits: 2 })}%`;
@@ -109,14 +110,21 @@ function Detalle({ d, comparacion, movimientos, editar }: { d: LiquidacionDepto;
   const varios = movimientos.length - deCosto.length;
   const costoArs = -deCosto.reduce((s, m) => s + m.importe_ars, 0);
   const costoUsd = -deCosto.reduce((s, m) => s + m.importe_usd, 0);
-  const gastosACosto = deCosto.length > 0 && <>, gastos {ars(-costoArs)} {usd(-costoUsd)} ({deCosto.length}, abajo)</>;
+  // Los subrenglones de Costos van en pesos para que sumen el total; las comisiones OTA/CM son lo que falta
+  // (así absorben el truncado del total, como el Excel).
+  const enPesos = (m: Movimiento) => m.importe_ars + m.importe_usd * cambio;
+  const comisionesPesos = c.costos + r.costosOperativos - deCosto.reduce((s, m) => s + enPesos(m), 0);
+  const ota = { ars: d.comisiones.ars - costoArs, usd: d.comisiones.usd - costoUsd };
   const renglones: Renglon[] = [
     { key: 'ing', concepto: 'Ingresos operativos', importe: pesos(c.ingresosOperativos),
       detalle: <>Lo cobrado de las reservas del período{r.ingresos.usd ? ` (${pesos(r.ingresos.ars)} + ${pesos(r.ingresos.usd, 'USD')})` : ''}.{editar && ' Se corrige en cada reserva: Ajustar.'}</> },
-    { key: 'cos', concepto: '− Costos', importe: pesos(c.costos),
-      detalle: editar
-        ? <>Costos operativos {pesos(-r.costosOperativos)} (tarifas: {enlace('Variables del mes', editar.variables)}) , comisiones OTA/CM {ars(costoArs - d.comisiones.ars)} {usd(costoUsd - d.comisiones.usd)} (en cada reserva: Ajustar){gastosACosto}.</>
-        : <>Costos operativos {pesos(-r.costosOperativos)}, comisiones OTA/CM {ars(costoArs - d.comisiones.ars)} {usd(costoUsd - d.comisiones.usd)}{gastosACosto}.</> },
+    { key: 'cos', concepto: '− Costos', importe: pesos(c.costos) },
+    { key: 'cos-op', sub: true, concepto: 'Costos operativos', importe: pesos(-r.costosOperativos),
+      detalle: editar ? <>Tarifa por estadía: {enlace('Variables del mes', editar.variables)}.</> : 'Tarifa por estadía.' },
+    { key: 'cos-com', sub: true, concepto: 'Comisiones OTA/CM', importe: pesos(comisionesPesos),
+      detalle: <>Fee del channel manager y las comisiones de las reservas{ota.usd ? <> ({[ars(-ota.ars), usd(-ota.usd)].filter(Boolean).join(' + ')} al cambio)</> : ''}{editar ? '. En cada reserva: Ajustar.' : '.'}</> },
+    ...deCosto.map((m) => ({ key: `cos-${m.id}`, sub: true, concepto: m.concepto ?? 'Gasto', importe: pesos(enPesos(m)),
+      detalle: <>{m.detalle}{m.importe_usd ? ` (${pesos(m.importe_usd, 'USD')} al cambio)` : ''}</> })),
     { key: 'bru', concepto: 'Base de honorarios', importe: pesos(c.baseHonorarios), total: true },
     { key: 'hon', concepto: `− Honorarios (${pct})`, importe: pesos(c.honorarios), detalle: editar ? 'Comisión del depto: Deptos → Variables.' : undefined },
     { key: 'ini', concepto: 'Valor liquidación inicial', importe: pesos(c.valorInicial), total: true },
@@ -198,8 +206,10 @@ function Detalle({ d, comparacion, movimientos, editar }: { d: LiquidacionDepto;
       <Table<Renglon> size="small" pagination={false} showHeader={false} rowKey="key" dataSource={renglones}
         rowClassName={(x) => (x.total ? 'subtotal' : '')}
         columns={[
-          { dataIndex: 'concepto', width: 240, render: (v: string, x) => (x.total ? <b>{v}</b> : v) },
-          { dataIndex: 'importe', width: 170, ...derecha, render: (v: ReactNode, x) => (x.total ? <b>{v}</b> : v) },
+          { dataIndex: 'concepto', width: 240, render: (v: string, x) => (x.total ? <b>{v}</b>
+            : x.sub ? <Typography.Text type="secondary" style={{ paddingLeft: 20 }}>{v}</Typography.Text> : v) },
+          { dataIndex: 'importe', width: 170, ...derecha, render: (v: ReactNode, x) => (x.total ? <b>{v}</b>
+            : x.sub ? <Typography.Text type="secondary">{v}</Typography.Text> : v) },
           { dataIndex: 'detalle', render: (v?: ReactNode) => <Typography.Text type="secondary">{v}</Typography.Text> },
         ]} />
       <Titulo>Reservas · ingresos y costos</Titulo>
@@ -491,7 +501,7 @@ export function Liquidacion() {
         rowClassName={(d) => (abiertos.includes(d.deptoId) ? 'fila-abierta' : '')}
         expandable={{
           expandedRowKeys: abiertos, onExpandedRowsChange: (k) => setAbiertos(k as number[]), expandedRowClassName: () => 'detalle-abierto',
-          expandedRowRender: (d) => <Detalle d={d} comparacion={comparacion?.get(d.codigo)} movimientos={movimientos.filter((m) => m.depto === d.codigo)}
+          expandedRowRender: (d) => <Detalle d={d} cambio={datos?.cambio ?? 0} comparacion={comparacion?.get(d.codigo)} movimientos={movimientos.filter((m) => m.depto === d.codigo)}
             editar={periodo?.estado === 'abierto' ? {
               ajustar: setAjustando, variables: () => setVariables(true),
               movimiento: (m) => setMovimiento({ depto: d.codigo, editando: m }),
