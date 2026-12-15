@@ -75,6 +75,7 @@ function BarraReparto({ c, moneda, mini }: { c: CuentaLiquidacion; moneda?: 'ARS
             <span style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 2, background: t.color, marginRight: 6 }} />
             <Typography.Text>{t.nombre}{t.k !== 'deuda' && <b> {pct(r[t.k])}</b>}</Typography.Text>
             <div><Typography.Text strong type={t.k === 'deuda' ? 'danger' : undefined}>{pesos(t.k === 'deuda' ? -r.deuda : r[t.k])}</Typography.Text></div>
+            {t.k === 'propietario' && c.adelantos < 0 && <div><Typography.Text type="secondary">{pesos(-c.adelantos)} ya adelantados</Typography.Text></div>}
           </div>
         ))}
       </div>
@@ -111,7 +112,9 @@ function Detalle({ d, cambio, comparacion, movimientos, editar }: { d: Liquidaci
   const [abiertos, setAbiertos] = useState<string[]>([]); // grupos desplegados: arrancan cerrados
   const alternar = (g: string) => setAbiertos((a) => (a.includes(g) ? a.filter((x) => x !== g) : [...a, g]));
   // Un gasto se ve en un solo lugar: en Costos si su concepto va a Costos, si no en Gastos Varios.
-  const deVarios = movimientos.filter((m) => !deCosto.includes(m));
+  // Los adelantos al propietario no son gasto: van aparte, después del valor final.
+  const adelantos = movimientos.filter((m) => m.tipo === 'pre_liquidacion');
+  const deVarios = movimientos.filter((m) => !deCosto.includes(m) && !adelantos.includes(m));
   const varios = deVarios.length;
   const pasar = (m: Movimiento) => editar && m.tipo === 'gasto' && m.concepto && (
     <Popconfirm title={m.es_costo ? `¿"${m.concepto}" a Gastos Varios?` : `¿"${m.concepto}" a Costos?`}
@@ -125,6 +128,22 @@ function Detalle({ d, cambio, comparacion, movimientos, editar }: { d: Liquidaci
       }}>
       <Button size="small">{m.es_costo ? 'Pasar a Gastos Varios' : 'Pasar a Costos'}</Button>
     </Popconfirm>
+  );
+  const tablaMovimientos = (filas: Movimiento[]) => (
+    <Table<Movimiento> size="small" pagination={false} rowKey="id" dataSource={filas} columns={[
+      { title: 'Fecha', dataIndex: 'fecha', width: 110 },
+      { title: 'Tipo', dataIndex: 'tipo', render: (v: string) => TIPOS[v] ?? v },
+      { title: 'Concepto', dataIndex: 'concepto' },
+      { title: 'Detalle', dataIndex: 'detalle', ellipsis: true },
+      { title: 'ARS', dataIndex: 'importe_ars', ...derecha, render: ars },
+      { title: 'USD', dataIndex: 'importe_usd', ...derecha, render: usd },
+      ...(editar ? [{ title: '', key: 'ed', width: 240, render: (_: unknown, m: Movimiento) => (
+        <Space>
+          <Button size="small" onClick={() => editar.movimiento(m)}>Editar</Button>
+          {pasar(m)}
+        </Space>
+      ) }] : []),
+    ]} />
   );
   const costoArs = -deCosto.reduce((s, m) => s + m.importe_ars, 0);
   const costoUsd = -deCosto.reduce((s, m) => s + m.importe_usd, 0);
@@ -153,12 +172,18 @@ function Detalle({ d, cambio, comparacion, movimientos, editar }: { d: Liquidaci
     { key: 'hon', concepto: `− Honorarios (${pct})`, importe: pesos(c.honorarios), detalle: editar ? 'Comisión del depto: Deptos → Variables.' : undefined },
     { key: 'ini', concepto: 'Valor liquidación inicial', importe: pesos(c.valorInicial), total: true },
     { key: 'exc', concepto: '− Gastos Varios', importe: pesos(c.excepcionales), grupo: varios ? 'exc' : undefined,
-      detalle: <>Gastos del depto y adelantos al propietario del mes ({varios}, abajo){editar && <> · {enlace('Agregar', () => editar.movimiento())}</>}.</> },
+      detalle: <>Gastos del depto del mes ({varios}, abajo){editar && <> · {enlace('Agregar', () => editar.movimiento())}</>}.</> },
     ...deVarios.map((m) => ({ key: `exc-${m.id}`, de: 'exc', concepto: m.concepto ?? TIPOS[m.tipo] ?? m.tipo,
       importe: pesos(enPesos(m)),
       detalle: <>{m.tipo !== 'gasto' && `${TIPOS[m.tipo] ?? m.tipo}. `}{m.detalle}{m.importe_usd ? ` (${pesos(m.importe_usd, 'USD')} al cambio)` : ''}</> })),
     { key: 'fin', concepto: 'Valor liquidación final', importe: pesos(c.valorFinal), total: true },
     { key: 'ant', concepto: 'Saldo mes anterior', importe: <>{ars(d.saldoAnterior.ars)} {usd(d.saldoAnterior.usd)}</> },
+    ...(adelantos.length ? [
+      { key: 'ade', concepto: '− Adelantos al propietario', importe: pesos(c.adelantos), grupo: 'ade',
+        detalle: <>Lo que ya se le pagó este mes ({adelantos.length}, abajo). No es gasto: en la barra cuenta como del propietario.</> },
+      ...adelantos.map((m) => ({ key: `ade-${m.id}`, de: 'ade', concepto: m.concepto ?? TIPOS[m.tipo] ?? m.tipo, importe: pesos(enPesos(m)),
+        detalle: <>{m.detalle}{m.importe_usd ? ` (${pesos(m.importe_usd, 'USD')} al cambio)` : ''}</> })),
+    ] : []),
     // La cuenta ya está en pesos: solo el que liquida en dólares tiene un paso más.
     ...(d.moneda === 'USD' ? [{ key: 'conv', concepto: 'Pasado a dólares', importe: '',
       detalle: 'Liquida en dólares: los pesos pasan a USD con el cambio menos la comisión de cobro.' }] : []),
@@ -254,23 +279,12 @@ function Detalle({ d, cambio, comparacion, movimientos, editar }: { d: Liquidaci
         <Titulo>Gastos Varios</Titulo>
         {editar && <Button size="small" onClick={() => editar.movimiento()}>Agregar Nuevo Gasto</Button>}
       </Space>
-      {varios === 0 && <Typography.Text type="secondary">Sin gastos ni adelantos del depto este mes{deCosto.length ? ' (los que van a Costos están en la cuenta, arriba)' : ''}.</Typography.Text>}
-      {varios > 0 && (
-        <Table<Movimiento> size="small" pagination={false} rowKey="id" dataSource={deVarios} columns={[
-          { title: 'Fecha', dataIndex: 'fecha', width: 110 },
-          { title: 'Tipo', dataIndex: 'tipo', render: (v: string) => TIPOS[v] ?? v },
-          { title: 'Concepto', dataIndex: 'concepto' },
-          { title: 'Detalle', dataIndex: 'detalle', ellipsis: true },
-          { title: 'ARS', dataIndex: 'importe_ars', ...derecha, render: ars },
-          { title: 'USD', dataIndex: 'importe_usd', ...derecha, render: usd },
-          ...(editar ? [{ title: '', key: 'ed', width: 240, render: (_: unknown, m: Movimiento) => (
-            <Space>
-              <Button size="small" onClick={() => editar.movimiento(m)}>Editar</Button>
-              {pasar(m)}
-            </Space>
-          ) }] : []),
-        ]} />
-      )}
+      {varios === 0 && <Typography.Text type="secondary">Sin gastos del depto este mes{deCosto.length ? ' (los que van a Costos están en la cuenta, arriba)' : ''}.</Typography.Text>}
+      {varios > 0 && tablaMovimientos(deVarios)}
+      {adelantos.length > 0 && <>
+        <Titulo>Adelantos al propietario</Titulo>
+        {tablaMovimientos(adelantos)}
+      </>}
     </Space>
   );
 }

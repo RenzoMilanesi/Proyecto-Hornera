@@ -180,20 +180,25 @@ function codigoInterno(r: ReservaEntrada, depto: string, noches: number, dividid
 //   Base de honorarios − Honorarios = Valor liquidación inicial
 //   Valor liquidación inicial − Costos excepcionales = Valor liquidación final
 // Costos = costos operativos + comisiones OTA/CM [F19]. Excepcionales = movimientos del mes del depto
-// (gastos, adelantos, cobros directos), sin saldo anterior ni pagos de liquidación; el USD al cambio del período.
+// (gastos, cobros directos), sin saldo anterior ni pagos de liquidación; el USD al cambio del período.
+// Los adelantos al propietario (pre-liquidaciones) no son gasto: se restan después, junto al saldo
+// anterior (pedido 2026-12-15). Valor final + adelantos + saldo anterior = saldo a liquidar.
 export interface CuentaLiquidacion {
   ingresosOperativos: Centavos; costos: Centavos; baseHonorarios: Centavos; honorarios: Centavos;
-  valorInicial: Centavos; excepcionales: Centavos; valorFinal: Centavos;
+  valorInicial: Centavos; excepcionales: Centavos; valorFinal: Centavos; adelantos: Centavos;
 }
-export function cuentaLiquidacion(bruto: Centavos, gastosDirectos: Centavos, honorarios: Centavos, movimientos: Importe, cambio: number): CuentaLiquidacion {
+export function cuentaLiquidacion(bruto: Centavos, gastosDirectos: Centavos, honorarios: Centavos, gastos: Importe, adelantos: Importe, cambio: number): CuentaLiquidacion {
   const baseHonorarios = bruto + gastosDirectos;
   const valorInicial = baseHonorarios + honorarios;
-  const excepcionales = redondearPesos(movimientos.ars + movimientos.usd * cambio);
-  return { ingresosOperativos: bruto, costos: gastosDirectos, baseHonorarios, honorarios, valorInicial, excepcionales, valorFinal: valorInicial + excepcionales };
+  const excepcionales = redondearPesos(gastos.ars + gastos.usd * cambio);
+  return {
+    ingresosOperativos: bruto, costos: gastosDirectos, baseHonorarios, honorarios, valorInicial, excepcionales,
+    valorFinal: valorInicial + excepcionales, adelantos: redondearPesos(adelantos.ars + adelantos.usd * cambio),
+  };
 }
 
 // A dónde fue lo que entró (barra de la pantalla Liquidación): costos, Hornera, gastos del depto y lo que
-// queda para el propietario. Un renglón positivo (un cobro directo) suma a lo que entró; si el valor final
+// queda para el propietario (lo ya adelantado incluido: es suyo). Un renglón positivo (un cobro directo) suma a lo que entró; si el valor final
 // es negativo, la deuda del propietario estira la barra más allá de lo que entró.
 export interface Reparto { entro: Centavos; costos: Centavos; hornera: Centavos; gastos: Centavos; propietario: Centavos; deuda: Centavos }
 export function repartoCuenta(c: CuentaLiquidacion): Reparto {
@@ -210,6 +215,6 @@ export function repartoCuenta(c: CuentaLiquidacion): Reparto {
 // redondear: valor final + saldo anterior puede no dar el saldo por $ 1. Es el renglón "Redondeo" (plan 041).
 // Solo para el que liquida en pesos; el de dólares pasa por el cambio de cobro y no se compara.
 export const redondeoCuenta = (c: CuentaLiquidacion, saldoAnterior: Importe, saldoArs: Centavos, cambio: number): Centavos =>
-  redondearPesos(saldoArs - c.valorFinal - saldoAnterior.ars - saldoAnterior.usd * cambio);
+  redondearPesos(saldoArs - c.valorFinal - c.adelantos - saldoAnterior.ars - saldoAnterior.usd * cambio);
 
 export const cambioDelPeriodo = (cotizacionUsd: number, descuentoPct: number) => cotizacionUsd * (1 - descuentoPct);

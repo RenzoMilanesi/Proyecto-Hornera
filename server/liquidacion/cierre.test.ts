@@ -9,6 +9,7 @@ import { desmarcarSaldadoFuera, excelTransferencias, listarTransferencias, pagar
 import { historial } from './historial.ts';
 import { liquidacionGuardada, liquidarPeriodo } from './servicio.ts';
 import { hojaDepto } from './hoja.ts';
+import { repartoCuenta } from './motor.ts';
 
 // Abril cerrado (sin liquidaciones) y mayo abierto con una reserva de AAA cobrada por MP.
 function base() {
@@ -179,6 +180,24 @@ test('con el mes abierto la cuenta de la pantalla es la del PDF, y con el redond
   const [d] = liquidarPeriodo(db, '2026-05').deptos;
   assert.deepEqual(d.cuenta, hojaDepto(db, '2026-05', 'AAA').resumen);
   assert.equal(d.cuenta.valorFinal + d.saldoAnterior.ars + d.redondeo, d.resultado.saldo.ars);
+});
+
+test('los adelantos al propietario van aparte de los Gastos Varios: no son gasto en la cuenta ni en la barra', () => {
+  const db = base();
+  const adelanto = { mes: '2026-05', fecha: '2026-05-02', depto: 'AAA', tipo: 'pre_liquidacion', concepto: null, detalle: 'Pre-liquidación' } as const;
+  crearMovimiento(db, { ...adelanto, importe_ars: -2000000, importe_usd: 0, cuenta_id: 1 });
+  crearMovimiento(db, { ...adelanto, importe_ars: 0, importe_usd: -1000, cuenta_id: 2 });
+  const { cambio, deptos: [d] } = liquidarPeriodo(db, '2026-05');
+  assert.equal(d.cuenta.excepcionales, -100000);                   // solo el gasto EPE
+  assert.equal(d.cuenta.adelantos, -2000000 - 1000 * cambio!);     // $ 20.000 + US$ 10 al cambio
+  assert.equal(d.cuenta.valorFinal, d.cuenta.valorInicial - 100000);
+  assert.equal(repartoCuenta(d.cuenta).gastos, 100000);
+  assert.equal(repartoCuenta(d.cuenta).propietario, d.cuenta.valorFinal);
+  assert.equal(d.cuenta.valorFinal + d.cuenta.adelantos + d.saldoAnterior.ars + d.redondeo, d.resultado.saldo.ars);
+  assert.deepEqual(d.cuenta, hojaDepto(db, '2026-05', 'AAA').resumen);
+  cerrarPeriodo(db, '2026-05');
+  assert.deepEqual(liquidacionGuardada(db, '2026-05').deptos[0].cuenta, d.cuenta);
+  assert.deepEqual(hojaDepto(db, '2026-05', 'AAA').resumen, d.cuenta);
 });
 
 test('saldado por fuera: no queda pendiente ni se arrastra, sin movimiento; se desmarca y se marca todo hasta un mes', () => {

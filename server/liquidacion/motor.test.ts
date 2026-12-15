@@ -35,25 +35,25 @@ test('OVL abril 2026 da lo mismo que la hoja del Excel', () => {
   assert.equal(r.nochesOcupadas, 29);
   assert.equal(r.ocupacion, 29 / 30);
   // La cuenta explícita cierra con el saldo (OVL liquida en pesos y no tiene saldo anterior).
-  assert.deepEqual(cuentaLiquidacion(r.bruto, r.gastosDirectos, r.honorarios, { ars: c(-10400), usd: 0 }, abril.cambio), {
+  assert.deepEqual(cuentaLiquidacion(r.bruto, r.gastosDirectos, r.honorarios, { ars: c(-10400), usd: 0 }, { ars: 0, usd: 0 }, abril.cambio), {
     ingresosOperativos: c(1245787), costos: c(-180670), baseHonorarios: c(1065117), honorarios: c(-213000),
-    valorInicial: c(852117), excepcionales: c(-10400), valorFinal: r.saldo.ars,
+    valorInicial: c(852117), excepcionales: c(-10400), valorFinal: r.saldo.ars, adelantos: 0,
   });
 });
 
 test('el reparto cierra con lo que entró, también con deuda o con un cobro directo', () => {
   const cierra = (r: Reparto) => assert.equal(r.costos + r.hornera + r.gastos + r.propietario, r.entro + r.deuda);
-  const normal = repartoCuenta(cuentaLiquidacion(c(1000), c(-100), c(-180), { ars: c(-20), usd: 0 }, 1));
+  const normal = repartoCuenta(cuentaLiquidacion(c(1000), c(-100), c(-180), { ars: c(-20), usd: 0 }, { ars: 0, usd: 0 }, 1));
   assert.deepEqual(normal, { entro: c(1000), costos: c(100), hornera: c(180), gastos: c(20), propietario: c(700), deuda: 0 });
-  const deuda = repartoCuenta(cuentaLiquidacion(c(300), c(-120), c(-36), { ars: c(-210), usd: 0 }, 1));
+  const deuda = repartoCuenta(cuentaLiquidacion(c(300), c(-120), c(-36), { ars: c(-210), usd: 0 }, { ars: 0, usd: 0 }, 1));
   assert.equal(deuda.deuda, c(66));
-  const cobro = repartoCuenta(cuentaLiquidacion(c(1000), c(-100), c(-180), { ars: c(50), usd: 0 }, 1));
+  const cobro = repartoCuenta(cuentaLiquidacion(c(1000), c(-100), c(-180), { ars: c(50), usd: 0 }, { ars: 0, usd: 0 }, 1));
   assert.equal(cobro.entro, c(1050));
   [normal, deuda, cobro].forEach(cierra);
 });
 
 test('los costos excepcionales en dólares pasan a pesos al cambio del período', () => {
-  assert.equal(cuentaLiquidacion(0, 0, 0, { ars: c(-1000), usd: c(-10) }, 1400).excepcionales, c(-15000));
+  assert.equal(cuentaLiquidacion(0, 0, 0, { ars: c(-1000), usd: c(-10) }, { ars: 0, usd: 0 }, 1400).excepcionales, c(-15000));
 });
 
 test('una reserva fuera del período no suma noches ni ingresos', () => {
@@ -94,7 +94,7 @@ test('el renglón Redondeo cierra la cuenta con el saldo cuando los redondeos de
     comisiones: { ars: 0, usd: c(5.23) },
     movimientos: [],
   });
-  const cuenta = cuentaLiquidacion(r.bruto, r.gastosDirectos, r.honorarios, { ars: 0, usd: 0 }, p.cambio);
+  const cuenta = cuentaLiquidacion(r.bruto, r.gastosDirectos, r.honorarios, { ars: 0, usd: 0 }, { ars: 0, usd: 0 }, p.cambio);
   const redondeo = redondeoCuenta(cuenta, { ars: 0, usd: 0 }, r.saldo.ars, p.cambio);
   assert.equal(redondeo, c(-1));
   assert.equal(cuenta.valorFinal + redondeo, r.saldo.ars);

@@ -200,6 +200,7 @@ function ImprimirHoja({ parametros }: { parametros: URLSearchParams }) {
             <tr className="total"><td>Valor liquidación inicial</td><td className="n">{ars(r.valorInicial)}</td><td /></tr>
             <tr><td>Gastos Varios</td><td className="n">{ars(r.excepcionales)}</td><td /></tr>
             <tr className="total"><td>Valor liquidación final</td><td className="n">{ars(r.valorFinal)}</td><td /></tr>
+            {r.adelantos !== 0 && <tr><td>Adelantos al propietario</td><td className="n">{ars(r.adelantos)}</td><td /></tr>}
           </tbody></table>
         </div>
       </div>

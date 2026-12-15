@@ -288,10 +288,10 @@ dice qué lo compone y, con el mes abierto, dónde se corrige:</p>
   <li><b>− Honorarios:</b> la comisión del depto sobre la base de honorarios, redondeada hacia abajo a la centena de pesos (se cambia
     en Deptos → Variables). Un depto sin ingresos que paga el channel manager tiene base negativa, y sus honorarios también.</li>
   <li><b>Valor liquidación inicial.</b></li>
-  <li><b>− Gastos Varios:</b> los gastos del depto y los adelantos al propietario del mes. <span class="boton">Agregar Nuevo Gasto</span>
+  <li><b>− Gastos Varios:</b> los gastos del depto del mes. <span class="boton">Agregar Nuevo Gasto</span>
     y <span class="boton">Editar</span> abren el mismo formulario que Movimientos, con el depto ya elegido.</li>
   <li><b>Valor liquidación final.</b></li>
-  <li><b>Saldo mes anterior</b> y <b>Saldo a liquidar</b>. Si los redondeos del Excel no coinciden, aparece un renglón
+  <li><b>Saldo mes anterior</b>, <b>− Adelantos al propietario</b> (lo que ya se le pagó en el mes: no es gasto, y en la barra de distribución cuenta como suyo) y <b>Saldo a liquidar</b>. Si los redondeos del Excel no coinciden, aparece un renglón
     <b>Redondeo</b> de $ 1 para que la cuenta cierre. El que liquida en dólares tiene además <b>Pasado a dólares</b>.</li>
 </ul>
 <p>Abajo, las <b>reservas</b> (código de Stays y de la plataforma, noches del mes sobre noches totales, lo cobrado, la tarifa y la comisión de la
@@ -1028,8 +1028,8 @@ pueden estar abiertas a la vez.</div>
   <tr><td>RevPAR</td><td>Ingreso por noche a la venta, se haya alquilado o no: ADR × ocupación. Junta precio y ocupación en un número; sirve para comparar deptos.</td></tr>
   <tr><td>Elasticidad</td><td>Cuánto cambia la ocupación cuando cambia el ADR, comparando con el mismo mes del año anterior (o el mes anterior). −1,2 = si el ADR sube 10 %, la ocupación baja 12 %. Es indicativa: mezcla precio y demanda, y la pantalla dice por qué conviene desconfiar.</td></tr>
   <tr><td>Neto por noche</td><td>Valor liquidación inicial dividido las noches vendidas: lo que le queda al propietario por noche.</td></tr>
-  <tr><td>Gastos Varios</td><td>Gastos del depto y adelantos al propietario cargados en el mes (Movimientos), sin el saldo anterior ni los pagos.</td></tr>
-  <tr><td>Valor liquidación final</td><td>Valor liquidación inicial menos gastos varios. Sumado al saldo anterior da el saldo.</td></tr>
+  <tr><td>Gastos Varios</td><td>Gastos del depto cargados en el mes (Movimientos), sin el saldo anterior, los adelantos al propietario ni los pagos.</td></tr>
+  <tr><td>Valor liquidación final</td><td>Valor liquidación inicial menos gastos varios: lo que le toca al propietario. Menos los adelantos y sumado al saldo anterior da el saldo.</td></tr>
   <tr><td>Costos operativos</td><td>La tarifa por reserva (limpieza, lavandería, gestión, mantenimiento), prorrateada a las noches del mes.</td></tr>
   <tr><td>Saldo</td><td>Lo que le corresponde al propietario. Positivo: se le transfiere. Negativo (en rojo): debe.</td></tr>
   <tr><td>Cambio</td><td>Dólar cripto al cierre menos el descuento del mes; convierte entre pesos y dólares.</td></tr>

@@ -154,8 +154,10 @@ export function liquidarPeriodo(db: DatabaseSync, mes: string): LiquidacionPerio
       comisiones,
       movimientos: iniciales.length ? movimientos : [saldoAnterior, ...movimientos],
     });
-    const movimientosMes = movimientos.filter((m) => m.tipo !== 'saldo_inicial').reduce(sumar, CERO);
-    const cuenta = cuentaLiquidacion(r.bruto, r.gastosDirectos, r.honorarios, movimientosMes, cambio);
+    const delMes = movimientos.filter((m) => m.tipo !== 'saldo_inicial');
+    const movimientosMes = delMes.reduce(sumar, CERO);
+    const cuenta = cuentaLiquidacion(r.bruto, r.gastosDirectos, r.honorarios,
+      delMes.filter((m) => m.tipo !== 'pre_liquidacion').reduce(sumar, CERO), delMes.filter((m) => m.tipo === 'pre_liquidacion').reduce(sumar, CERO), cambio);
     resultado.push({
       deptoId: d.id, codigo: d.codigo, nombre: d.nombre, propietario: d.propietario, moneda: d.moneda_liquidacion,
       comisionPct: d.comision_pct, nochesNoDisponibles, saldoAnterior, comisiones,
@@ -195,6 +197,10 @@ export function liquidacionGuardada(db: DatabaseSync, mes: string): LiquidacionP
     FROM liquidacion_reserva lr JOIN reserva r ON r.id = lr.reserva_id LEFT JOIN plataforma pl ON pl.id = r.plataforma_id
     WHERE lr.liquidacion_id = ? ORDER BY r.llegada, r.codigo`);
   const cambio: number | null = filas[0]?.cambio ?? (p.usd_cotizacion == null ? null : cambioDelPeriodo(p.usd_cotizacion, p.usd_descuento_pct));
+  // El snapshot guarda los movimientos sumados: los adelantos se separan de los del período (congelados al cerrar).
+  const adelantosDe = db.prepare(`
+    SELECT COALESCE(SUM(importe_ars), 0) AS ars, COALESCE(SUM(importe_usd), 0) AS usd FROM movimiento
+    WHERE periodo_id = ? AND depto_id = ? AND estado = 'vigente' AND tipo = 'pre_liquidacion'`);
 
   const deptos = filas.map((l): LiquidacionDepto => {
     const reservas = reservasDe.all(l.id) as any[];
@@ -216,7 +222,9 @@ export function liquidacionGuardada(db: DatabaseSync, mes: string): LiquidacionP
       nochesDisponibles: l.noches_disponibles, nochesOcupadas: l.noches_ocupadas, nochesPropietario: l.noches_propietario,
       ocupacion: l.noches_disponibles === 0 ? 0 : l.noches_ocupadas / l.noches_disponibles,
     };
-    const cuenta = cuentaLiquidacion(l.bruto, gastosDirectos, l.honorarios, movimientos, l.cambio);
+    const adelantos = adelantosDe.get(p.id, l.depto_id) as unknown as Importe;
+    const cuenta = cuentaLiquidacion(l.bruto, gastosDirectos, l.honorarios,
+      { ars: movimientos.ars - adelantos.ars, usd: movimientos.usd - adelantos.usd }, adelantos, l.cambio);
     const saldoAnterior = { ars: l.saldo_anterior_ars, usd: l.saldo_anterior_usd };
     return {
       deptoId: l.depto_id, codigo: l.codigo, nombre: l.nombre, propietario: l.propietario, moneda: l.moneda,

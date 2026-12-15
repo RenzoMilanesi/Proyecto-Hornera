@@ -96,9 +96,11 @@ export function hojaDepto(db: DatabaseSync, mes: string, codigo: string): Hoja {
       FROM liquidacion_reserva lr JOIN reserva r ON r.id = lr.reserva_id
       WHERE lr.liquidacion_id = ? ORDER BY r.llegada, r.codigo`).all(s.id) as unknown) as LineaHoja[];
   }
-  // Costos excepcionales de la cuenta: los movimientos del mes sin los pagos de liquidación.
-  const excepcionales = movimientos.filter((m) => m.tipo !== 'liquidacion')
+  // Costos excepcionales de la cuenta: los movimientos del mes sin los pagos de liquidación ni los adelantos.
+  const sumaDe = (tipo: (t: string) => boolean) => movimientos.filter((m) => tipo(m.tipo))
     .reduce((s, m) => ({ ars: s.ars + m.ars, usd: s.usd + m.usd }), { ars: 0, usd: 0 });
+  const excepcionales = sumaDe((t) => t !== 'liquidacion' && t !== 'pre_liquidacion');
+  const adelantos = sumaDe((t) => t === 'pre_liquidacion');
   // El saldo final de la hoja ([J55]/[K55]) ya resta los pagos de liquidación del detalle.
   const pagosLiq = db.prepare(`
     SELECT COALESCE(SUM(importe_ars), 0) AS ars, COALESCE(SUM(importe_usd), 0) AS usd FROM movimiento
@@ -113,7 +115,7 @@ export function hojaDepto(db: DatabaseSync, mes: string, codigo: string): Hoja {
       mails: d.mails, moneda,
     },
     facturas: facturasDeLiquidacion(db, p.id, d.id),
-    resumen: cuentaLiquidacion(bruto, gastosDirectos, honorarios, excepcionales, cambio),
+    resumen: cuentaLiquidacion(bruto, gastosDirectos, honorarios, excepcionales, adelantos, cambio),
     noches: { total: dias(p.fecha_inicio, p.fecha_cierre_reservas), ...noches },
     detalle: {
       ingresos, costos, honorarios, saldoAnterior, movimientos, gastosCosto, conversion,
