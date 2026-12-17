@@ -46,6 +46,10 @@ export function ponerAdjuntos(db: DatabaseSync, movimientoId: number, ids: unkno
   const existe = db.prepare('SELECT 1 FROM adjunto WHERE id = ?');
   for (const id of ids) if (!existe.get(id)) throw new Error(`No existe el comprobante #${id}.`);
   const lista = JSON.stringify([...new Set(ids)]);
+  // ponytail: creado_en hace de "suelto desde" para la purga: el que queda suelto acá arranca sus 30 días ahora (plan 092).
+  db.prepare(`UPDATE adjunto SET creado_en = ? WHERE id IN (SELECT adjunto_id FROM adjunto_movimiento WHERE movimiento_id = ?
+    AND adjunto_id NOT IN (SELECT value FROM json_each(?))) AND id NOT IN (SELECT adjunto_id FROM adjunto_movimiento WHERE movimiento_id <> ?)`)
+    .run(sello(), movimientoId, lista, movimientoId);
   db.prepare('DELETE FROM adjunto_movimiento WHERE movimiento_id = ? AND adjunto_id NOT IN (SELECT value FROM json_each(?))').run(movimientoId, lista);
   db.prepare(`INSERT OR IGNORE INTO adjunto_movimiento(adjunto_id, movimiento_id, vinculado_en)
     SELECT value, ?, ? FROM json_each(?)`).run(movimientoId, sello(), lista);

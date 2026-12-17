@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, AutoComplete, Button, Card, Form, Input, InputNumber, Modal, Popconfirm, Radio, Select, Space, Switch, Table, Tag, Typography } from 'antd';
 import { mesVisto } from './Asistente.tsx';
-import { Clips, ElegirAdjuntos, type Adjunto } from './Adjuntos.tsx';
+import { Clips, ElegirAdjuntos, FormAdjuntos, type AAdjuntar, type Adjunto } from './Adjuntos.tsx';
 import { excel, type Columna } from './columnas.ts';
 import { entradaPlata, enviar, fechaPorDefecto, get, pesos, simbolo, useUnaVez } from './api.ts';
 
@@ -183,6 +183,7 @@ export function Movimientos() {
   const [texto, setTexto] = useState('');
   const [form, setForm] = useState<{ editando?: Movimiento } | null>(null);
   const [transferencia, setTransferencia] = useState(false);
+  const [adjuntando, setAdjuntando] = useState<AAdjuntar>();
   const [error, setError] = useState<string>();
   const [version, setVersion] = useState(0);
 
@@ -229,15 +230,22 @@ export function Movimientos() {
     { title: 'Cuenta', dataIndex: 'cuenta', filtrar: true },
     {
       title: '', key: 'acciones', ...derecha,
-      render: (_: unknown, m) => m.estado !== 'vigente' ? <Tag>anulado</Tag> : abierto && (
+      render: (_: unknown, m) => {
+        // Los comprobantes se cambian en Editar; si no se puede editar (mes cerrado, pago, anulado), con este botón (plan 092).
+        const editable = m.estado === 'vigente' && abierto && m.tipo !== 'liquidacion' && m.tipo !== 'transferencia';
+        return (
         <Space size="small">
-          {m.tipo !== 'liquidacion' && m.tipo !== 'transferencia' && <Button size="small" onClick={() => setForm({ editando: m })}>Editar</Button>}
-          <Popconfirm title={m.transferencia_grupo ? 'Se anulan las dos partes de la transferencia.' : 'El movimiento queda anulado (no se borra).'}
+          {m.estado !== 'vigente' && <Tag>anulado</Tag>}
+          {!editable && <Button size="small" type="link" onClick={() => setAdjuntando({ id: m.id, tipo: TIPOS[m.tipo] ?? m.tipo, codigo: m.depto ?? 'Empresa', quien: m.depto ?? 'Empresa', rotulo: 'Depto',
+            fecha: m.fecha, importe: m.importe_usd ? pesos(m.importe_usd, 'USD') : pesos(m.importe_ars), adjuntos: m.adjuntos ?? [] })}>Comprobantes</Button>}
+          {editable && <Button size="small" onClick={() => setForm({ editando: m })}>Editar</Button>}
+          {m.estado === 'vigente' && abierto && <Popconfirm title={m.transferencia_grupo ? 'Se anulan las dos partes de la transferencia.' : 'El movimiento queda anulado (no se borra).'}
             okText="Anular" cancelText="No" onConfirm={() => anular(m)}>
             <Button size="small" danger>Anular</Button>
-          </Popconfirm>
+          </Popconfirm>}
         </Space>
-      ),
+        );
+      },
     },
   ];
 
@@ -271,6 +279,8 @@ export function Movimientos() {
         }} />
       {mes && <FormMovimiento abierto={!!form} mes={mes} editando={form?.editando} deptos={deptos} cuentas={cuentas} conceptos={conceptos} alCerrar={alCerrar} />}
       {mes && <FormTransferencia abierto={transferencia} mes={mes} cuentas={cuentas} alCerrar={alCerrar} />}
+      <FormAdjuntos m={adjuntando}
+        alCerrar={(guardado) => { setAdjuntando(undefined); if (guardado) setVersion((v) => v + 1); }} />
     </Space>
   );
 }

@@ -730,6 +730,28 @@ test('comprobantes por la API: subir, vincular al movimiento y bajarlo con su ti
   });
 });
 
+test('comprobantes de un movimiento de un mes cerrado y adelantos del mes abierto, por la API (planes 091 y 092)', () => {
+  const db = abrirDb(':memory:');
+  periodo(db, '2026-05', '2026-05-01', '2026-06-01');
+  return conApi(db, async (base) => {
+    const json = { 'Content-Type': 'application/json' };
+    const mov = { mes: '2026-05', fecha: '2026-05-03', depto: null, tipo: 'gasto', concepto: 'Viáticos', detalle: null, importe_ars: -1000, importe_usd: 0, cuenta_id: null };
+    const { id: movId } = await (await fetch(`${base}/api/movimientos`, { method: 'POST', headers: json, body: JSON.stringify(mov) })).json();
+    const { id } = await (await fetch(`${base}/api/adjuntos?nombre=banco.pdf`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' },
+      body: new Uint8Array(Buffer.from('%PDF-1.4 ficticio')) })).json();
+    const adelantos = await fetch(`${base}/api/transferencias/adelantos?mes=2026-05`);
+    assert.equal(adelantos.status, 200);
+    assert.ok(Array.isArray(await adelantos.json()));
+    assert.match((await (await fetch(`${base}/api/transferencias/adelantos?mes=2030-01`)).json()).error, /No existe el período/);
+    db.exec("UPDATE periodo SET estado = 'cerrado'");
+    const poner = (cuerpo: unknown) => fetch(`${base}/api/movimientos/${movId}/adjuntos`, { method: 'PUT', headers: json, body: JSON.stringify(cuerpo) });
+    assert.match((await (await poner({ adjuntos: 'x' })).json()).error, /lista de números/);
+    assert.match((await (await poner({ adjuntos: [999] })).json()).error, /No existe el comprobante #999/);
+    assert.equal((await poner({ adjuntos: [id] })).status, 200);
+    assert.deepEqual((await (await fetch(`${base}/api/movimientos?mes=2026-05`)).json())[0].adjuntos, [{ id, nombre: 'banco.pdf' }]);
+  });
+});
+
 test('confirmar y descartar tarjetas del asistente: guarda "con IA", una sola vez, solo esta PC y no pisa un cambio posterior (plan 068)', async () => {
   const { proponerMovimiento } = await import('./ia/propuestas.ts');
   const db = abrirDb(':memory:');

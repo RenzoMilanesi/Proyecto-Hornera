@@ -222,7 +222,7 @@ Antes, una vez: en la cuenta de Gmail de la oficina activar la **verificación e
 5. **Enviar por mail**: la fila dice "N comprobantes" y avisa las transferencias sin comprobante. El mail llega con los
    comprobantes renombrados ("Transferencia AAA BBB 10-06-2026.pdf", "Adelanto …"). Sumar un comprobante después y volver a
    abrir: esa fila vuelve a quedar marcada ("comprobantes nuevos").
-6. Movimientos → editar un gasto: admite varios comprobantes.
+6. Movimientos → editar un gasto: admite varios comprobantes. En un mes cerrado, **Comprobantes** en un gasto deja adjuntarle uno.
 
 ### Antes de la primera factura real (producción)
 1. Repetir el trámite con el certificado **de producción** y el punto de venta Web Services real.

@@ -131,6 +131,21 @@ test('comprobantes: varios por movimiento, compartidos entre movimientos, se qui
   assert.deepEqual(ids(otro), [dos]);
 });
 
+test('un comprobante viejo que se destilda tiene sus 30 días desde que quedó suelto, no desde que se subió (plan 092)', async () => {
+  const { guardarAdjunto, purgarAdjuntos } = await import('./adjuntos.ts');
+  const db = base();
+  const viejo = guardarAdjunto(db, 'banco.pdf', Buffer.from('%PDF-1.4 ficticio'));
+  const compartido = guardarAdjunto(db, 'otro.pdf', Buffer.from('%PDF-1.4 otro'));
+  db.prepare("UPDATE adjunto SET creado_en = '2020-01-01T00:00:00-03:00'").run();
+  const id = crearMovimiento(db, gasto({ adjuntos: [viejo, compartido] }));
+  crearMovimiento(db, gasto({ adjuntos: [compartido] }));
+  editarMovimiento(db, id, gasto({ adjuntos: [] }));
+  assert.equal(purgarAdjuntos(db), 0);
+  const creado = (x: number) => (db.prepare('SELECT creado_en c FROM adjunto WHERE id = ?').get(x) as { c: string }).c;
+  assert.equal(creado(compartido), '2020-01-01T00:00:00-03:00'); // sigue vinculado: no cambia
+  assert.equal(purgarAdjuntos(db, new Date(Date.now() + 31 * 864e5)), 1);
+});
+
 test('comprobantes de un movimiento de un mes cerrado: se cambian sin reabrir y quedan auditados (plan 091)', async () => {
   const { guardarAdjunto, adjuntosDe } = await import('./adjuntos.ts');
   const { cambiarAdjuntos } = await import('./movimientos.ts');

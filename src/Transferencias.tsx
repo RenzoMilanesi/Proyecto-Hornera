@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, Button, Card, Checkbox, Form, Input, InputNumber, Modal, Popconfirm, Radio, Select, Space, Switch, Table, Tag, Typography } from 'antd';
 import { mesVisto } from './Asistente.tsx';
-import { Clips, ElegirAdjuntos, type Adjunto } from './Adjuntos.tsx';
+import { Clips, ElegirAdjuntos, FormAdjuntos, type AAdjuntar, type Adjunto } from './Adjuntos.tsx';
 import type { TableColumnsType } from 'antd';
 import { excel, type Columna } from './columnas.ts';
 import type { Adelanto, AdelantosDepto, FacturaDePago, FacturaExterna, Transferencia } from '../server/liquidacion/pagos.ts';
@@ -63,39 +63,6 @@ export function FormPago({ t, fecha, cuentas, delMes, alCerrar }: { t?: Omit<Tra
         </Form.Item>
       </Form>
       {error && <Alert type="error" showIcon title={error} />}
-    </Modal>
-  );
-}
-
-// Los comprobantes de un pago o adelanto ya hecho (plan 091). También en meses cerrados: no cambian plata.
-export interface AAdjuntar { id: number; tipo: string; codigo: string; propietario: string; fecha: string; importe: string; adjuntos: Adjunto[] }
-export function FormAdjuntos({ m, delMes, alCerrar }: { m?: AAdjuntar; delMes?: Adjunto[]; alCerrar: (guardado: boolean) => void }) {
-  const [adjuntos, setAdjuntos] = useState<Adjunto[]>([]);
-  const [error, setError] = useState<string>();
-  useEffect(() => { if (m) { setError(undefined); setAdjuntos(m.adjuntos); } }, [m]);
-  const [guardar, guardando] = useUnaVez(async () => {
-    try {
-      await enviar(`movimientos/${m!.id}/adjuntos`, 'PUT', { adjuntos: adjuntos.map((a) => a.id) });
-      alCerrar(true);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  });
-  return (
-    <Modal open={!!m} title={m && `Comprobantes del ${m.tipo.toLowerCase()} de ${m.codigo}`} okText="Guardar" cancelText="Cancelar" onOk={guardar}
-      confirmLoading={guardando} onCancel={() => alCerrar(false)} width={560} destroyOnHidden>
-      {m && (
-        <dl className="ficha">
-          <dt>Propietario</dt><dd><b>{m.propietario}</b></dd>
-          <dt>{m.tipo}</dt><dd>{fecha(m.fecha)} · <b>{m.importe}</b></dd>
-        </dl>
-      )}
-      <Typography.Text strong>Comprobantes de la transferencia</Typography.Text>
-      <Typography.Paragraph type="secondary" style={{ margin: '0 0 8px' }}>
-        Fotos o PDF. Si una transferencia cubre varios deptos, tildá la que ya se subió. Van en el mail del mes al propietario.
-      </Typography.Paragraph>
-      <ElegirAdjuntos valor={adjuntos} onChange={setAdjuntos} delMes={delMes} alError={setError} />
-      {error && <Alert type="error" showIcon title={error} style={{ marginTop: 12 }} />}
     </Modal>
   );
 }
@@ -736,7 +703,7 @@ export function Transferencias() {
           <Space size={4}>
             {m.adjuntos.length ? <Clips adjuntos={m.adjuntos} /> : !m.anulado && <Tag color="orange">sin comprobante</Tag>}
             <Button size="small" type="link" onClick={() => setAdjuntando({ propietarioId: d.propietarioId,
-              m: { id: m.id, tipo: m.tipo, codigo: d.codigo, propietario: d.propietario, fecha: m.fecha, importe: pesos(m.importe, m.moneda), adjuntos: m.adjuntos } })}>
+              m: { id: m.id, tipo: m.tipo, codigo: d.codigo, quien: d.propietario, fecha: m.fecha, importe: pesos(m.importe, m.moneda), adjuntos: m.adjuntos } })}>
               {m.adjuntos.length ? 'Cambiar' : 'Adjuntar'}
             </Button>
           </Space>
