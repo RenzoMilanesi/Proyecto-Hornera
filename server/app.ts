@@ -15,7 +15,7 @@ import { SQL_EN_PERIODO } from './periodo.ts';
 import { compararConExcel, guardarTolerancia, leerTolerancia } from './liquidacion/comparar.ts';
 import { auditar, conIa, listarAuditoria, nombrePc, pcActual } from './auditoria.ts';
 import { actualizarCotizacion, type Fetch } from './cotizacion.ts';
-import { anularMovimiento, crearMovimiento, editarMovimiento, listarMovimientos, marcarConceptoCosto, transferir } from './movimientos.ts';
+import { anularMovimiento, cambiarAdjuntos, crearMovimiento, editarMovimiento, listarMovimientos, marcarConceptoCosto, transferir } from './movimientos.ts';
 import { cerrarPeriodo, reabrirPeriodo } from './liquidacion/cierre.ts';
 import { desmarcarSaldadoFuera, excelTransferencias, listarTransferencias, pagarLiquidacion, saldarFuera, saldarFueraHasta } from './liquidacion/pagos.ts';
 import { hojaDepto } from './liquidacion/hoja.ts';
@@ -430,7 +430,9 @@ export function crearApp(db: DatabaseSync, version: string, opciones: { credenci
   app.post('/api/movimientos', (req, res) => intentar(res, () => ({ id: crearMovimiento(db, { ...req.body, origen: null }) })));
   app.put('/api/movimientos/:id', (req, res) => intentar(res, () => editarMovimiento(db, Number(req.params.id), req.body ?? {})));
   // Anular un pago facturado no toca la factura: se devuelve para que la UI ofrezca la nota de crédito (plan 031).
-  // Comprobantes de los movimientos (plan 068): se suben sueltos y se vinculan con adjunto_id al guardar el movimiento.
+  // Comprobantes de los movimientos (planes 068 y 091): se suben sueltos y se vinculan con `adjuntos` al guardar el movimiento,
+  // o después con PUT /api/movimientos/:id/adjuntos (también en meses cerrados).
+  app.put('/api/movimientos/:id/adjuntos', (req, res) => intentar(res, () => cambiarAdjuntos(db, Number(req.params.id), req.body?.adjuntos)));
   app.post('/api/adjuntos', express.raw({ type: 'application/octet-stream', limit: MAX_ADJUNTO }), (req, res) =>
     intentar(res, () => ({ id: guardarAdjunto(db, req.query.nombre, Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0)) })));
   app.get('/api/adjuntos/:id', (req, res) => {

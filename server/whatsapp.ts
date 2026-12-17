@@ -5,7 +5,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import * as ia from 'asistente-ia';
 import { cargarGasto, contextoGastos } from './importador/gastos.ts';
 import { CODIGOS_AJENOS } from './gastosAjenos.ts';
-import { guardarAdjunto, leerAdjunto, vincularAdjunto } from './adjuntos.ts';
+import { guardarAdjunto, leerAdjunto, ponerAdjuntos } from './adjuntos.ts';
 import { sello } from './sello.ts';
 
 // ---- El Worker (https, sin dependencias)
@@ -175,7 +175,7 @@ async function atender(db: DatabaseSync, m: { wamid: string; texto: string; adju
     const que = [plata(monto), g.codigo, g.descripcion].filter(Boolean).join(' · ');
     const c = cargarGasto(db, { fecha: g.fecha, codigo: g.codigo, descripcion: g.descripcion, monto, origen: `whatsapp:${m.wamid}:${i + 1}` }, ctx);
     if (c.resultado === 'importado') {
-      if (adjunto && c.movimientoId) { vincularAdjunto(db, c.movimientoId, adjunto); adjunto = null; } // la foto va al primero
+      if (adjunto && c.movimientoId) { ponerAdjuntos(db, c.movimientoId, [adjunto]); adjunto = null; } // la foto va al primero
       return { ok: true, texto: `Anotado: ${que} (${MESES[Number(g.fecha.slice(5, 7)) - 1]})` };
     }
     if (c.resultado === 'ajeno') return { ok: true, texto: `Anotado en gastos personales: ${que}` };

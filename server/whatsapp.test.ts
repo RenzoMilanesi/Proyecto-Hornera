@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import type * as ia from 'asistente-ia';
 import { abrirDb } from './db.ts';
 import { arrancarBot, clienteWorker, contestar, ErrorWorker, procesarMensaje, reintentar, type DepsBot, type MensajeWorker, type Worker } from './whatsapp.ts';
-import { adjuntoDe } from './adjuntos.ts';
+import { adjuntosDe } from './adjuntos.ts';
 
 function base() {
   const db = abrirDb(':memory:');
@@ -139,7 +139,7 @@ test('si falta un dato el bot pregunta y la respuesta se lee junto con el mensaj
   assert.match(JSON.stringify(pedidos[1].messages), /pagué 12000 al plomero\\nAAA/);
   assert.match(JSON.stringify(pedidos[1].messages), /"type":"image"/); // la foto del primer mensaje sigue
   const [mov] = db.prepare('SELECT id FROM movimiento').all() as { id: number }[];
-  assert.notEqual(adjuntoDe(db, mov.id), null); // la foto queda como comprobante del gasto
+  assert.equal(adjuntosDe(db, mov.id).length, 1); // la foto queda como comprobante del gasto
   assert.deepEqual(db.prepare('SELECT estado FROM mensaje_whatsapp ORDER BY id').all().map((m) => m.estado), ['ignorado', 'cargado']);
 });
 

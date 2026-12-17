@@ -254,7 +254,7 @@ test('una base del esquema 1 migrada queda igual que una base nueva', (t) => {
     .replace(/CREATE TABLE gasto_ajeno \([^;]*;|CREATE INDEX ix_ajeno_periodo[^;]*;|CREATE TRIGGER tr_ajeno_[\s\S]*?END;/g, '')
     .replace(/CREATE TABLE (tarjeta_resumen|consumo_tarjeta|envio_mail|contacto_whatsapp|mensaje_whatsapp) \([^;]*;|CREATE INDEX ix_(consumo|envio_mail|mensaje_whatsapp)_[^;]*;/g, '') // 25 → 26, 26 → 27 y 29 → 30
     .replace(/CREATE TABLE (tarea_limpieza|liquidacion_limpieza|liquidacion_limpieza_operaria) \([^;]*;|CREATE INDEX ix_(tarea_limpieza|liq_limpieza)_[^;]*;|CREATE TRIGGER tr_(liq_limpieza_pisa|mov_anulado_libera_liq_limpieza)[\s\S]*?END;/g, '')
-    .replace(/CREATE TABLE (conversacion_ia|respuesta_ia|propuesta_ia|adjunto) \([^;]*;|CREATE INDEX ix_(conversacion|respuesta|propuesta)_ia[^;]*;|CREATE INDEX ix_adjunto_[^;]*;/g, '')
+    .replace(/CREATE TABLE (conversacion_ia|respuesta_ia|propuesta_ia|adjunto|adjunto_movimiento) \([^;]*;|CREATE INDEX ix_(conversacion|respuesta|propuesta)_ia[^;]*;|CREATE INDEX ix_adjunto_[^;]*;/g, '')
     .replace(/despues_json TEXT,\s*\r?\n\s*con_ia .*\r?\n/, 'despues_json TEXT\n')
     .replace(/^\s*comision_pct\s+REAL .*-- estimada.*\r?\n/m, '') // 23 → 24 (y rehace v_pago_liquidable)
     .replace(/CREATE VIEW v_pago_liquidable AS[\s\S]*?\) x;/, '')
@@ -622,12 +622,36 @@ test('ficha del depto y vencimientos por la API', () => {
   });
 });
 
+test('migración 31 → 32: el comprobante de cada movimiento sigue ligado y los sueltos quedan sueltos (plan 091)', (t) => {
+  const ruta = join(temporal(t), 'vieja.db');
+  const vieja = new DatabaseSync(ruta);
+  // El esquema 31 es el actual con el comprobante como columna de adjunto (un movimiento por comprobante).
+  vieja.exec(readFileSync(new URL('../schema.sql', import.meta.url), 'utf8')
+    .replace(/CREATE TABLE adjunto_movimiento \([^;]*;|CREATE INDEX ix_adjunto_mov_[^;]*;/g, '')
+    .replace(/(\n\s*bytes\s+INTEGER NOT NULL,)/, '$1\n    movimiento_id INTEGER REFERENCES movimiento(id) ON DELETE SET NULL,')
+    + `CREATE INDEX ix_adjunto_movimiento ON adjunto(movimiento_id);
+    INSERT INTO periodo(mes, fecha_inicio, fecha_cierre_reservas, fecha_corte_gastos, fecha_pago, costo_hora_limpieza, servicio_limpieza,
+      servicio_lavanderia, prestamo_blanqueria, gestion_operativa, mantenimiento, tarifa_base, adicional_huesped, cargo_tramo_1, cargo_tramo_2, cm_fee_usd)
+      VALUES ('2026-04','2026-04-01','2026-05-01','2026-04-28','2026-05-10',1,1,1,1,1,1,1,1,1,1,0);
+    INSERT INTO movimiento(periodo_id, fecha, tipo, importe_ars, creado_en) VALUES (1, '2026-04-02', 'gasto', -1, 'x');
+    INSERT INTO adjunto(nombre, tipo, datos, bytes, movimiento_id, creado_en) VALUES ('ticket.pdf', 'application/pdf', x'00', 1, 1, '2026-04-02T10:00:00-03:00');
+    INSERT INTO adjunto(nombre, tipo, datos, bytes, movimiento_id, creado_en) VALUES ('suelto.pdf', 'application/pdf', x'00', 1, NULL, '2026-04-03T10:00:00-03:00');
+    PRAGMA user_version = 31;`);
+  vieja.close();
+
+  const db = abrirDb(ruta);
+  assert.deepEqual(db.prepare('SELECT adjunto_id, movimiento_id, vinculado_en FROM adjunto_movimiento').all().map((x) => ({ ...x })),
+    [{ adjunto_id: 1, movimiento_id: 1, vinculado_en: '2026-04-02T10:00:00-03:00' }]);
+  assert.equal((db.prepare('SELECT count(*) n FROM adjunto').get() as { n: number }).n, 2);
+  db.close();
+});
+
 test('migración 21 → 22: los sellos pasan a ISO con offset y los UTC a hora local', (t) => {
   const ruta = join(temporal(t), 'vieja.db');
   const vieja = new DatabaseSync(ruta);
   // El esquema 21 es el actual sin lo de la migración 22 → 23 (propuestas, adjuntos y la marca "con IA") ni las tarjetas (25 → 26) ni los mails (26 → 27).
   vieja.exec(readFileSync(new URL('../schema.sql', import.meta.url), 'utf8')
-    .replace(/CREATE TABLE (propuesta_ia|adjunto|tarjeta_resumen|consumo_tarjeta|envio_mail|contacto_whatsapp|mensaje_whatsapp) \([^;]*;|CREATE INDEX ix_(propuesta_ia|adjunto|consumo|envio_mail|mensaje_whatsapp)_[^;]*;/g, '')
+    .replace(/CREATE TABLE (propuesta_ia|adjunto|adjunto_movimiento|tarjeta_resumen|consumo_tarjeta|envio_mail|contacto_whatsapp|mensaje_whatsapp) \([^;]*;|CREATE INDEX ix_(propuesta_ia|adjunto|consumo|envio_mail|mensaje_whatsapp)_[^;]*;/g, '')
     .replace(/despues_json TEXT,\s*\r?\n\s*con_ia .*\r?\n/, 'despues_json TEXT\n')
     .replace(/^\s*comision_pct\s+REAL .*-- estimada.*\r?\n/m, '')
     .replace(/^\s*estado_manual .*\r?\n/m, '') // 27 → 28
@@ -694,9 +718,9 @@ test('comprobantes por la API: subir, vincular al movimiento y bajarlo con su ti
       { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: new Uint8Array(cuerpo) });
     assert.match((await (await subir(Buffer.from('hola'))).json()).error, /Solo se pueden adjuntar/);
     const { id } = await (await subir(Buffer.from('%PDF-1.4 ficticio'))).json();
-    const mov = { mes: '2026-05', fecha: '2026-05-03', depto: null, tipo: 'gasto', concepto: 'Viáticos', detalle: null, importe_ars: -1000, importe_usd: 0, cuenta_id: null, adjunto_id: id };
+    const mov = { mes: '2026-05', fecha: '2026-05-03', depto: null, tipo: 'gasto', concepto: 'Viáticos', detalle: null, importe_ars: -1000, importe_usd: 0, cuenta_id: null, adjuntos: [id] };
     assert.equal((await fetch(`${base}/api/movimientos`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(mov) })).status, 200);
-    assert.equal((await (await fetch(`${base}/api/movimientos?mes=2026-05`)).json())[0].adjunto_id, id);
+    assert.deepEqual((await (await fetch(`${base}/api/movimientos?mes=2026-05`)).json())[0].adjuntos, [{ id, nombre: 'Ticket ñandú.pdf' }]);
     const r = await fetch(`${base}/api/adjuntos/${id}`);
     assert.equal(r.headers.get('content-type'), 'application/pdf');
     assert.match(r.headers.get('content-disposition') ?? '', /Ticket%20%C3%B1and%C3%BA\.pdf/);

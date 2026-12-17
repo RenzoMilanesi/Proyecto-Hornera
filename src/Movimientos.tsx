@@ -2,17 +2,17 @@
 // directos, saldos iniciales y transferencias entre cuentas. No se borran: se anulan.
 import { useEffect, useMemo, useState } from 'react';
 import { Alert, AutoComplete, Button, Card, Form, Input, InputNumber, Modal, Popconfirm, Radio, Select, Space, Switch, Table, Tag, Typography } from 'antd';
-import { PaperClipOutlined } from '@ant-design/icons';
 import { mesVisto } from './Asistente.tsx';
+import { Clips, ElegirAdjuntos, type Adjunto } from './Adjuntos.tsx';
 import { excel, type Columna } from './columnas.ts';
-import { entradaPlata, enviar, fechaPorDefecto, get, pesos, simbolo, subirComprobante, useUnaVez, verComprobante } from './api.ts';
+import { entradaPlata, enviar, fechaPorDefecto, get, pesos, simbolo, useUnaVez } from './api.ts';
 
 interface Periodo { mes: string; estado: string }
 export interface Cuenta { id: number; nombre: string; moneda: 'ARS' | 'USD'; activo: number }
 export interface Movimiento {
   id: number; fecha: string; depto: string | null; tipo: string; concepto: string | null; detalle: string | null;
   importe_ars: number; importe_usd: number; cuenta_id: number | null; cuenta: string | null; estado: string; transferencia_grupo: number | null;
-  adjunto_id?: number | null;
+  adjuntos?: Adjunto[];
   es_costo: number;  // 1 = el concepto va a Costos (antes de honorarios), no a Gastos Varios
 }
 
@@ -23,6 +23,7 @@ export const TIPOS: Record<string, string> = {
 const CARGABLES = ['gasto', 'ingreso', 'pre_liquidacion', 'pago_directo', 'saldo_inicial', 'ajuste'];
 const SIGNO_FIJO: Record<string, 1 | -1> = { gasto: -1, pre_liquidacion: -1, pago_directo: -1, ingreso: 1 };
 const EMPRESA = '__empresa__'; // valor del select para "empresa (INT)"
+const ids = (as: Adjunto[]) => as.map((a) => a.id).join();
 const aCentavos = (v: number | null | undefined) => Math.round((v ?? 0) * 100);
 const derecha = { align: 'right' as const, onCell: () => ({ style: { whiteSpace: 'nowrap' as const } }) };
 const COLOR_TIPO: Record<string, string> = {
@@ -37,8 +38,7 @@ export function FormMovimiento({ abierto, mes, editando, inicial, depto, deptos,
 }) {
   const [form] = Form.useForm();
   const [error, setError] = useState<string>();
-  const [adjunto, setAdjunto] = useState<number | null>(null); // comprobante (plan 068)
-  const [subiendo, setSubiendo] = useState(false);
+  const [adjuntos, setAdjuntos] = useState<Adjunto[]>([]); // comprobantes (planes 068 y 091)
   const tipo = Form.useWatch('tipo', form) as string | undefined;
   const moneda = Form.useWatch('moneda', form) as 'ARS' | 'USD' | undefined;
 
@@ -46,7 +46,7 @@ export function FormMovimiento({ abierto, mes, editando, inicial, depto, deptos,
     if (!abierto) return;
     setError(undefined);
     const m = editando ?? (inicial as Movimiento | undefined);
-    setAdjunto(m?.adjunto_id ?? null);
+    setAdjuntos(m?.adjuntos ?? []);
     const importe = m ? (m.importe_ars || m.importe_usd) : 0;
     form.setFieldsValue(m ? {
       fecha: m.fecha, depto: m.depto ?? EMPRESA, tipo: m.tipo, concepto: m.concepto ?? '', detalle: m.detalle ?? '',
@@ -67,7 +67,8 @@ export function FormMovimiento({ abierto, mes, editando, inicial, depto, deptos,
       mes, fecha: v.fecha, depto: v.depto === EMPRESA ? null : v.depto, tipo: v.tipo, concepto: v.concepto || null,
       detalle: v.detalle || null, importe_ars: v.moneda === 'ARS' ? importe : 0, importe_usd: v.moneda === 'USD' ? importe : 0,
       cuenta_id: v.cuenta_id ?? null,
-      ...(adjunto !== (editando?.adjunto_id ?? null) ? { adjunto_id: adjunto } : {}),
+      // Al editar, solo si cambiaron: una corrección del asistente no trae los comprobantes y no los tiene que borrar.
+      ...(!editando || ids(adjuntos) !== ids(editando.adjuntos ?? []) ? { adjuntos: adjuntos.map((a) => a.id) } : {}),
     };
     try {
       if (editando) await enviar(`movimientos/${editando.id}`, 'PUT', datos);
@@ -79,17 +80,6 @@ export function FormMovimiento({ abierto, mes, editando, inicial, depto, deptos,
   };
 
   const [guardarUnaVez, guardando] = useUnaVez(guardar);
-  const adjuntar = async (archivo?: File) => {
-    if (!archivo) return;
-    setSubiendo(true);
-    try {
-      setAdjunto(await subirComprobante(archivo));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setSubiendo(false);
-    }
-  };
   return (
     <Modal open={abierto} title={editando ? 'Editar movimiento' : `Nuevo movimiento · ${mes}`} okText="Guardar" cancelText="Cancelar"
       onOk={guardarUnaVez} confirmLoading={guardando} onCancel={() => alCerrar(false)} destroyOnHidden>
@@ -123,14 +113,8 @@ export function FormMovimiento({ abierto, mes, editando, inicial, depto, deptos,
           <Select allowClear placeholder="Sin cuenta"
             options={cuentas.filter((c) => c.activo && c.moneda === moneda).map((c) => ({ value: c.id, label: c.nombre }))} />
         </Form.Item>
-        <Form.Item label="Comprobante" extra="Foto o PDF del ticket o la factura (opcional).">
-          {adjunto ? (
-            <Space><Button icon={<PaperClipOutlined />} onClick={() => verComprobante(adjunto)}>Ver</Button><Button danger type="text" onClick={() => setAdjunto(null)}>Quitar</Button></Space>
-          ) : (
-            <Button loading={subiendo} onClick={() => document.getElementById('comprobante-movimiento')?.click()}>Adjuntar foto o PDF</Button>
-          )}
-          <input id="comprobante-movimiento" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" style={{ display: 'none' }} // hidden no alcanza: antd muestra los input file de un Form.Item
-            onChange={(e) => { void adjuntar(e.target.files?.[0]); e.target.value = ''; }} />
+        <Form.Item label="Comprobantes" extra="Fotos o PDF del ticket, la factura o la transferencia (opcional).">
+          <ElegirAdjuntos valor={adjuntos} onChange={setAdjuntos} alError={setError} />
         </Form.Item>
       </Form>
       {error && <Alert type="error" showIcon title={error} />}
@@ -239,7 +223,7 @@ export function Movimientos() {
     { title: 'Depto', dataIndex: 'depto', filtrar: true, etiqueta: (v) => (v ?? 'INT') as string, render: (v: string | null) => v ?? <Typography.Text type="secondary">INT</Typography.Text> },
     { title: 'Tipo', dataIndex: 'tipo', filtrar: true, etiqueta: (v) => TIPOS[v as string] ?? String(v), render: (v: string) => <Tag color={COLOR_TIPO[v]}>{TIPOS[v] ?? v}</Tag> },
     { title: 'Concepto', dataIndex: 'concepto', filtrar: true },
-    { title: 'Detalle', dataIndex: 'detalle', filtrar: true, ellipsis: true, render: (v: string | null, m) => <>{m.adjunto_id ? <Typography.Link onClick={() => verComprobante(m.adjunto_id!)} title="Ver el comprobante"><PaperClipOutlined /> </Typography.Link> : null}{v}</> },
+    { title: 'Detalle', dataIndex: 'detalle', filtrar: true, ellipsis: true, render: (v: string | null, m) => <><Clips adjuntos={m.adjuntos ?? []} />{v}</> },
     { title: 'ARS', dataIndex: 'importe_ars', ...derecha, render: (v: number) => importe(v) },
     { title: 'USD', dataIndex: 'importe_usd', ...derecha, render: (v: number) => importe(v, 'USD') },
     { title: 'Cuenta', dataIndex: 'cuenta', filtrar: true },

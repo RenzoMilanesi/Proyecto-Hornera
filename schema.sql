@@ -800,17 +800,23 @@ CREATE TABLE propuesta_ia (
 ) STRICT;
 CREATE INDEX ix_propuesta_ia_conversacion ON propuesta_ia(conversacion_id);
 
--- Comprobantes (foto o PDF) de un movimiento. Sin movimiento: subido al asistente y todavía sin confirmar.
+-- Comprobantes (foto o PDF) de los movimientos. Sin vínculo: subido al asistente y todavía sin confirmar, o quitado.
 CREATE TABLE adjunto (
     id            INTEGER PRIMARY KEY,
     nombre        TEXT    NOT NULL,
     tipo          TEXT    NOT NULL CHECK (tipo IN ('image/jpeg','image/png','image/webp','application/pdf')),
     datos         BLOB    NOT NULL,
     bytes         INTEGER NOT NULL,
-    movimiento_id INTEGER REFERENCES movimiento(id) ON DELETE SET NULL,
     creado_en     TEXT    NOT NULL
 ) STRICT;
-CREATE INDEX ix_adjunto_movimiento ON adjunto(movimiento_id);
+-- N a N (plan 091): una transferencia puede cubrir varios pagos y un pago tener varias transferencias.
+CREATE TABLE adjunto_movimiento (
+    adjunto_id    INTEGER NOT NULL REFERENCES adjunto(id) ON DELETE CASCADE,
+    movimiento_id INTEGER NOT NULL REFERENCES movimiento(id) ON DELETE CASCADE,
+    vinculado_en  TEXT    NOT NULL,              -- el lote de mails reenvía si hay uno posterior al último envío
+    PRIMARY KEY (adjunto_id, movimiento_id)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX ix_adjunto_mov_movimiento ON adjunto_movimiento(movimiento_id);
 
 -- ------------------------------------------------------------
 --  VISTAS

@@ -219,7 +219,9 @@ function EditorPropuesta({ p, alCerrar }: { p: Propuesta | null; alCerrar: (guar
   if (!p || !listas) return null;
   const a = p.args;
   if (p.tipo === 'movimiento') {
-    return <FormMovimiento abierto mes={a.mes} editando={p.accion === 'edicion' ? (a as any) : undefined} inicial={p.accion === 'alta' ? a : undefined}
+    // El comprobante de la pregunta llega como número (DatosMovimiento); el formulario los quiere con nombre.
+    const m = { ...a, adjuntos: (a.adjuntos as number[] | undefined)?.map((id) => ({ id, nombre: `comprobante #${id}` })) };
+    return <FormMovimiento abierto mes={a.mes} editando={p.accion === 'edicion' ? (m as any) : undefined} inicial={p.accion === 'alta' ? m : undefined}
       deptos={listas.deptos.filter((d) => d.estado === 'activo').map((d) => d.codigo)} cuentas={listas.cuentas} conceptos={listas.conceptos} alCerrar={alCerrar} />;
   }
   if (p.tipo === 'gasto_personal') {

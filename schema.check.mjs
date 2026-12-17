@@ -219,6 +219,15 @@ assert.equal(db.prepare(`SELECT count(*) n FROM propuesta_ia`).get().n, 0);
 const adj = (tipo) => `INSERT INTO adjunto(nombre, tipo, datos, bytes, creado_en) VALUES ('ticket', '${tipo}', x'00', 1, 'x')`;
 falla(adj('text/html'), 'CHECK');
 run(adj('application/pdf'));
+// Comprobante ↔ movimiento, N a N (plan 091): el mismo par no se repite; borrar el comprobante borra sus vínculos.
+const adjId = db.prepare('SELECT max(id) id FROM adjunto').get().id;
+const vinculo = (mov) => `INSERT INTO adjunto_movimiento(adjunto_id, movimiento_id, vinculado_en) VALUES (${adjId}, ${mov}, 'x')`;
+run(vinculo(1));
+run(vinculo(pagoId));
+falla(vinculo(1), 'UNIQUE|PRIMARY KEY');
+falla(vinculo(999999), 'FOREIGN KEY');
+run(`DELETE FROM adjunto WHERE id = ${adjId}`);
+assert.equal(db.prepare('SELECT count(*) n FROM adjunto_movimiento').get().n, 0);
 
 // Tarjeta: un resumen por número; cada consumo va a un solo destino (gasto, personal o ignorado)
 run(`INSERT INTO tarjeta_resumen(tarjeta, numero, cierre, importado_en) VALUES ('VISA', 'VI1', '2026-10-22', 'x')`);

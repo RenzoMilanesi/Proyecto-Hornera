@@ -1,5 +1,5 @@
-// Comprobantes (foto o PDF) de los movimientos (plan 068). Viven en la base: viajan en el backup y las terminales
-// los ven por la API. Uno sin movimiento es uno subido al asistente que todavía no se confirmó.
+// Comprobantes (foto o PDF) de los movimientos (planes 068 y 091). Viven en la base: viajan en el backup y las terminales
+// los ven por la API. Uno sin movimiento es uno subido que todavía no se guardó con ninguno, o uno quitado.
 import type { DatabaseSync } from 'node:sqlite';
 import { sello } from './sello.ts';
 
@@ -30,24 +30,31 @@ export function leerAdjunto(db: DatabaseSync, id: number) {
   return a;
 }
 
-export const adjuntoDe = (db: DatabaseSync, movimientoId: number) =>
-  (db.prepare('SELECT id FROM adjunto WHERE movimiento_id = ?').get(movimientoId) as { id: number } | undefined)?.id ?? null;
+export interface Adjunto { id: number; nombre: string }
 
-// Un comprobante por movimiento: el nuevo reemplaza al anterior (que queda suelto y se borra con los viejos); null lo quita.
-export function vincularAdjunto(db: DatabaseSync, movimientoId: number, adjuntoId: number | null) {
-  if (adjuntoId != null) {
-    const a = db.prepare('SELECT movimiento_id FROM adjunto WHERE id = ?').get(adjuntoId) as { movimiento_id: number | null } | undefined;
-    if (!a) throw new Error('No existe el comprobante.');
-    if (a.movimiento_id != null && a.movimiento_id !== movimientoId) throw new Error('Ese comprobante ya es de otro movimiento.');
-  }
-  db.prepare('UPDATE adjunto SET movimiento_id = NULL WHERE movimiento_id = ? AND id IS NOT ?').run(movimientoId, adjuntoId);
-  if (adjuntoId != null) db.prepare('UPDATE adjunto SET movimiento_id = ? WHERE id = ?').run(movimientoId, adjuntoId);
+export const adjuntosDe = (db: DatabaseSync, movimientoId: number) => db.prepare(`SELECT a.id, a.nombre FROM adjunto_movimiento am
+  JOIN adjunto a ON a.id = am.adjunto_id WHERE am.movimiento_id = ? ORDER BY a.id`).all(movimientoId) as unknown as Adjunto[];
+
+// Columna JSON con los comprobantes del movimiento `m` ([{id, nombre}]), para los listados.
+export const SQL_ADJUNTOS = `(SELECT json_group_array(json_object('id', a.id, 'nombre', a.nombre)) FROM
+  (SELECT a.id, a.nombre FROM adjunto_movimiento am JOIN adjunto a ON a.id = am.adjunto_id WHERE am.movimiento_id = m.id ORDER BY a.id) a)`;
+
+// Deja al movimiento con exactamente esos comprobantes (plan 091: varios, y uno puede ser de varios movimientos).
+// Los que ya estaban conservan su fecha de vínculo; el que se quita queda suelto si no es de otro movimiento.
+export function ponerAdjuntos(db: DatabaseSync, movimientoId: number, ids: unknown) {
+  if (!Array.isArray(ids) || !ids.every((x) => Number.isInteger(x))) throw new Error('Los comprobantes van como una lista de números.');
+  const existe = db.prepare('SELECT 1 FROM adjunto WHERE id = ?');
+  for (const id of ids) if (!existe.get(id)) throw new Error(`No existe el comprobante #${id}.`);
+  const lista = JSON.stringify([...new Set(ids)]);
+  db.prepare('DELETE FROM adjunto_movimiento WHERE movimiento_id = ? AND adjunto_id NOT IN (SELECT value FROM json_each(?))').run(movimientoId, lista);
+  db.prepare(`INSERT OR IGNORE INTO adjunto_movimiento(adjunto_id, movimiento_id, vinculado_en)
+    SELECT value, ?, ? FROM json_each(?)`).run(movimientoId, sello(), lista);
 }
 
 // Los sueltos de más de 30 días: subidos al asistente y nunca confirmados, o reemplazados.
 // La foto de un mensaje de WhatsApp que no se pudo cargar queda: es lo que se reintenta o se carga a mano (plan 088).
 export function purgarAdjuntos(db: DatabaseSync, ahora = new Date()) {
-  return Number(db.prepare(`DELETE FROM adjunto WHERE movimiento_id IS NULL AND creado_en < ?
+  return Number(db.prepare(`DELETE FROM adjunto WHERE NOT EXISTS (SELECT 1 FROM adjunto_movimiento am WHERE am.adjunto_id = adjunto.id) AND creado_en < ?
     AND id NOT IN (SELECT adjunto_id FROM mensaje_whatsapp WHERE adjunto_id IS NOT NULL AND estado IN ('error', 'pregunta', 'rechazado'))`)
     .run(sello(new Date(ahora.getTime() - 30 * 864e5))).changes);
 }

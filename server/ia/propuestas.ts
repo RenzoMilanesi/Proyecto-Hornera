@@ -51,19 +51,19 @@ const TIPOS_MOV: Record<string, string> = {
 };
 
 function vistaMovimiento(db: DatabaseSync, m: { mes: string; fecha: string; depto: string | null; tipo: string; concepto: string | null; detalle: string | null;
-  importe_ars: number; importe_usd: number; cuenta_id: number | null; adjunto_id?: number | null }): [string, string][] {
+  importe_ars: number; importe_usd: number; cuenta_id: number | null; adjuntos?: number[] }): [string, string][] {
   const cuenta = m.cuenta_id == null ? 'Sin cuenta' : (db.prepare('SELECT nombre FROM cuenta WHERE id = ?').get(m.cuenta_id) as { nombre: string } | undefined)?.nombre ?? `#${m.cuenta_id}`;
   return [['Fecha', m.fecha], ['Mes', m.mes], ['Depto', m.depto ?? 'Empresa'], ['Tipo', TIPOS_MOV[m.tipo] ?? m.tipo], ['Concepto', m.concepto ?? '—'],
     ['Detalle', m.detalle ?? '—'], ['Importe', m.importe_usd ? plata(m.importe_usd, 'USD') : plata(m.importe_ars)], ['Cuenta', cuenta],
-    ['Comprobante', m.adjunto_id ? `adjunto #${m.adjunto_id}` : '—']];
+    ['Comprobante', m.adjuntos?.length ? m.adjuntos.map((a) => `adjunto #${a}`).join(', ') : '—']];
 }
 
 function movimientoActual(db: DatabaseSync, id: number) {
-  const m = db.prepare(`SELECT m.*, p.mes, d.codigo AS depto, c.nombre AS concepto, (SELECT a.id FROM adjunto a WHERE a.movimiento_id = m.id) AS adjunto_id
+  const m = db.prepare(`SELECT m.*, p.mes, d.codigo AS depto, c.nombre AS concepto, (SELECT json_group_array(adjunto_id) FROM adjunto_movimiento WHERE movimiento_id = m.id) AS adjuntos
     FROM movimiento m JOIN periodo p ON p.id = m.periodo_id LEFT JOIN depto d ON d.id = m.depto_id LEFT JOIN concepto c ON c.id = m.concepto_id
     WHERE m.id = ?`).get(id) as Record<string, any> | undefined;
   if (!m) throw new Error(`No existe el movimiento ${id}. Los ids salen de la herramienta movimientos.`);
-  return m;
+  return { ...m, adjuntos: JSON.parse(m.adjuntos) as number[] } as Record<string, any>;
 }
 
 export function proponerMovimiento(db: DatabaseSync, e: Record<string, unknown>): Propuesta {
@@ -90,13 +90,13 @@ export function proponerMovimiento(db: DatabaseSync, e: Record<string, unknown>)
   const importe = Number(e.importe_centavos);
   if (!Number.isInteger(importe)) throw new Error('importe_centavos va entero, en centavos.');
   const adjunto = nulo(e.adjunto) == null ? null : Number(e.adjunto);
-  if (adjunto != null && !db.prepare('SELECT 1 FROM adjunto WHERE id = ? AND movimiento_id IS NULL').get(adjunto)) {
+  if (adjunto != null && !db.prepare('SELECT 1 FROM adjunto a WHERE id = ? AND NOT EXISTS (SELECT 1 FROM adjunto_movimiento am WHERE am.adjunto_id = a.id)').get(adjunto)) {
     throw new Error(`El adjunto #${adjunto} no existe o ya es de otro movimiento.`);
   }
   const d: DatosMovimiento = {
     mes: String(e.mes), fecha: String(e.fecha), depto: txt(e.depto)?.toUpperCase() ?? null, tipo: String(e.tipo), concepto: txt(e.concepto),
     detalle: txt(e.detalle), importe_ars: e.moneda === 'USD' ? 0 : importe, importe_usd: e.moneda === 'USD' ? importe : 0, cuenta_id: cuentaId,
-    ...(adjunto != null ? { adjunto_id: adjunto } : {}),
+    ...(adjunto != null ? { adjuntos: [adjunto] } : {}),
   };
   if (accion === 'alta') {
     ensayar(db, () => crearMovimiento(db, d));

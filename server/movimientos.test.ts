@@ -98,31 +98,51 @@ test('el saldo de la cuenta arranca en su saldo inicial: lo anterior ya está in
   assert.equal((db.prepare('SELECT saldo_desde FROM v_saldo_cuenta WHERE cuenta_id = 1').get() as any).saldo_desde, '2026-05-10');
 });
 
-test('comprobante: se sube suelto, se vincula al guardar, se reemplaza o se quita; los sueltos viejos se borran (plan 068)', async () => {
-  const { guardarAdjunto, adjuntoDe, purgarAdjuntos } = await import('./adjuntos.ts');
+test('comprobantes: varios por movimiento, compartidos entre movimientos, se quitan; los sueltos viejos se borran (planes 068 y 091)', async () => {
+  const { guardarAdjunto, adjuntosDe, purgarAdjuntos } = await import('./adjuntos.ts');
   const db = base();
+  const ids = (mov: number) => adjuntosDe(db, mov).map((a) => a.id);
   const pdf = Buffer.from('%PDF-1.4 ficticio');
   assert.throws(() => guardarAdjunto(db, 'x.pdf', Buffer.from('<html>')), /Solo se pueden adjuntar/); // el nombre no manda
   const uno = guardarAdjunto(db, 'ticket.pdf', pdf);
-  const id = crearMovimiento(db, gasto({ adjunto_id: uno }));
-  assert.equal(adjuntoDe(db, id), uno);
-
-  editarMovimiento(db, id, gasto({ detalle: 'Otro detalle' })); // sin adjunto_id: no lo toca
-  assert.equal(adjuntoDe(db, id), uno);
   const dos = guardarAdjunto(db, 'foto.jpg', Buffer.from([0xff, 0xd8, 0xff, 0xe0]));
-  editarMovimiento(db, id, gasto({ adjunto_id: dos }));
-  assert.equal(adjuntoDe(db, id), dos);
-  const otro = crearMovimiento(db, gasto());
-  assert.throws(() => editarMovimiento(db, otro, gasto({ adjunto_id: dos })), /ya es de otro movimiento/);
-  editarMovimiento(db, id, gasto({ adjunto_id: null }));
-  assert.equal(adjuntoDe(db, id), null);
+  const id = crearMovimiento(db, gasto({ adjuntos: [uno, dos] }));
+  assert.deepEqual(ids(id), [uno, dos]);
+
+  editarMovimiento(db, id, gasto({ detalle: 'Otro detalle' })); // sin adjuntos: no los toca
+  assert.deepEqual(ids(id), [uno, dos]);
+  const otro = crearMovimiento(db, gasto({ adjuntos: [dos] }));   // la misma transferencia cubre dos movimientos
+  assert.deepEqual(ids(otro), [dos]);
+  editarMovimiento(db, id, gasto({ adjuntos: [dos] }));
+  assert.deepEqual(ids(id), [dos]);
+  assert.throws(() => editarMovimiento(db, id, gasto({ adjuntos: [999] })), /No existe el comprobante #999/);
+  assert.throws(() => editarMovimiento(db, id, gasto({ adjuntos: 'x' as any })), /lista de números/);
+  assert.deepEqual(ids(id), [dos]); // el error no dejó nada a medias
+  editarMovimiento(db, id, gasto({ adjuntos: [] }));
+  assert.deepEqual(ids(id), []);
+  assert.deepEqual(ids(otro), [dos]); // quitarlo de uno no lo saca del otro
 
   const audit = db.prepare(`SELECT despues_json FROM auditoria WHERE tabla = 'movimiento' AND registro_id = ? ORDER BY id`).all(id) as { despues_json: string }[];
-  assert.deepEqual(audit.map((a) => JSON.parse(a.despues_json).adjunto_id), [uno, undefined, dos, null]);
+  assert.deepEqual(audit.map((a) => JSON.parse(a.despues_json).adjuntos), [[uno, dos], undefined, [dos], []]);
 
-  // Los dos quedaron sueltos: dentro de 30 días siguen, después se borran.
+  // "uno" quedó suelto: dentro de 30 días sigue, después se borra; "dos" sigue en el otro movimiento.
   assert.equal(purgarAdjuntos(db), 0);
-  assert.equal(purgarAdjuntos(db, new Date(Date.now() + 31 * 864e5)), 2);
+  assert.equal(purgarAdjuntos(db, new Date(Date.now() + 31 * 864e5)), 1);
+  assert.deepEqual(ids(otro), [dos]);
+});
+
+test('comprobantes de un movimiento de un mes cerrado: se cambian sin reabrir y quedan auditados (plan 091)', async () => {
+  const { guardarAdjunto, adjuntosDe } = await import('./adjuntos.ts');
+  const { cambiarAdjuntos } = await import('./movimientos.ts');
+  const db = base();
+  const id = crearMovimiento(db, gasto());
+  db.exec("UPDATE periodo SET estado = 'cerrado'");
+  const uno = guardarAdjunto(db, 'transferencia.pdf', Buffer.from('%PDF-1.4 ficticio'));
+  cambiarAdjuntos(db, id, [uno]);
+  assert.deepEqual(adjuntosDe(db, id).map((a) => ({ ...a })), [{ id: uno, nombre: 'transferencia.pdf' }]);
+  assert.throws(() => cambiarAdjuntos(db, 999, [uno]), /No existe el movimiento/);
+  const a = db.prepare(`SELECT antes_json, despues_json FROM auditoria WHERE tabla = 'movimiento' AND registro_id = ? ORDER BY id DESC`).get(id) as any;
+  assert.deepEqual([JSON.parse(a.antes_json).adjuntos, JSON.parse(a.despues_json).adjuntos], [[], [uno]]);
 });
 
 test('la foto de un mensaje de WhatsApp sin cargar no se purga; cargado o ignorado, sí (plan 088)', async () => {

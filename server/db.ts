@@ -495,6 +495,29 @@ LEFT JOIN (SELECT cuenta_id, MIN(fecha) AS desde FROM movimiento
    CREATE TRIGGER tr_mov_es_costo_upd AFTER UPDATE OF concepto_id ON movimiento BEGIN
        UPDATE movimiento SET es_costo = COALESCE((SELECT es_costo FROM concepto WHERE id = NEW.concepto_id), 0) WHERE id = NEW.id;
    END;`,
+  // 31 → 32: comprobantes N a N con los movimientos (plan 091). Los vínculos de hoy pasan con la fecha de subida.
+  `CREATE TABLE adjunto_movimiento (
+       adjunto_id    INTEGER NOT NULL REFERENCES adjunto(id) ON DELETE CASCADE,
+       movimiento_id INTEGER NOT NULL REFERENCES movimiento(id) ON DELETE CASCADE,
+       vinculado_en  TEXT    NOT NULL,
+       PRIMARY KEY (adjunto_id, movimiento_id)
+   ) STRICT, WITHOUT ROWID;
+   INSERT INTO adjunto_movimiento(adjunto_id, movimiento_id, vinculado_en)
+   SELECT id, movimiento_id, creado_en FROM adjunto WHERE movimiento_id IS NOT NULL;
+   CREATE TABLE adjunto_nueva (
+       id            INTEGER PRIMARY KEY,
+       nombre        TEXT    NOT NULL,
+       tipo          TEXT    NOT NULL CHECK (tipo IN ('image/jpeg','image/png','image/webp','application/pdf')),
+       datos         BLOB    NOT NULL,
+       bytes         INTEGER NOT NULL,
+       creado_en     TEXT    NOT NULL
+   ) STRICT;
+   INSERT INTO adjunto_nueva(id, nombre, tipo, datos, bytes, creado_en) SELECT id, nombre, tipo, datos, bytes, creado_en FROM adjunto;
+   DROP TABLE adjunto; -- ponytail: se rehace en vez de DROP COLUMN, que revalida todo el esquema (como 28 → 29)
+   PRAGMA legacy_alter_table = ON;
+   ALTER TABLE adjunto_nueva RENAME TO adjunto;
+   PRAGMA legacy_alter_table = OFF;
+   CREATE INDEX ix_adjunto_mov_movimiento ON adjunto_movimiento(movimiento_id);`,
 ];
 export const VERSION_ESQUEMA = MIGRACIONES.length + 1;
 
