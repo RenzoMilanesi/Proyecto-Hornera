@@ -119,6 +119,10 @@ falla(emisor('20-11111111-2'), 'CHECK');
 run(emisor('20111111112'));
 falla(emisor('20111111112'), 'UNIQUE');
 assert.equal(db.prepare(`SELECT ambiente FROM emisor`).get().ambiente, 'homologacion');
+// Tope del monotributo: vacío o mayor que 0
+falla(`UPDATE emisor SET tope = 0`, 'CHECK');
+run(`UPDATE emisor SET tope = 4515165941`);
+run(`UPDATE emisor SET tope = NULL`);
 
 // Comprobante: aprobado con número y CAE; rechazado sin ellos; número único por emisor y tipo
 const cbte = (estado, numero, cae, tipo = 11, asociado = 'NULL') => `INSERT INTO comprobante(periodo_id, depto_id, propietario_id, movimiento_id,

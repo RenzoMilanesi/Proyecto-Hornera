@@ -518,6 +518,8 @@ LEFT JOIN (SELECT cuenta_id, MIN(fecha) AS desde FROM movimiento
    ALTER TABLE adjunto_nueva RENAME TO adjunto;
    PRAGMA legacy_alter_table = OFF;
    CREATE INDEX ix_adjunto_mov_movimiento ON adjunto_movimiento(movimiento_id);`,
+  // 32 → 33: tope del monotributo por emisor (plan 093).
+  `ALTER TABLE emisor ADD COLUMN tope INTEGER CHECK (tope IS NULL OR tope > 0);`,
 ];
 export const VERSION_ESQUEMA = MIGRACIONES.length + 1;
 

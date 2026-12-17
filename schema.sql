@@ -650,7 +650,8 @@ CREATE TABLE emisor (
     inicio_actividades TEXT    CHECK (inicio_actividades IS NULL OR date(inicio_actividades) IS inicio_actividades),
     ambiente           TEXT    NOT NULL DEFAULT 'homologacion' CHECK (ambiente IN ('homologacion','produccion')),
     cert_pem           TEXT,                       -- público (NULL = falta cargar el certificado)
-    activo             INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0,1))
+    activo             INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0,1)),
+    tope               INTEGER CHECK (tope IS NULL OR tope > 0)  -- centavos: el de su categoría del monotributo (plan 093)
 ) STRICT;
 
 -- Una fila por INTENTO de facturar, aprobado o rechazado (los rechazos quedan para

@@ -88,7 +88,10 @@ test('resumen de Hornera: conceptos, personales aparte, lo que falta pagar, disp
     INSERT INTO depto(codigo, nombre, propietario_id) VALUES ('AAA', 'Depto A', 1), ('HOR', 'Depto de Hornera', 2);
     INSERT INTO cuenta(nombre, moneda) VALUES ('Banco A', 'ARS');
     INSERT INTO concepto(nombre) VALUES ('Limpieza'), ('Monotributo');
-    INSERT INTO emisor(nombre, razon_social, cuit, condicion_iva, punto_venta) VALUES ('Emisor Uno', 'Emisor Uno SRL', '20111111112', 'monotributista', 2);`);
+    INSERT INTO emisor(nombre, razon_social, cuit, condicion_iva, punto_venta) VALUES ('Emisor Uno', 'Emisor Uno SRL', '20111111112', 'monotributista', 2);
+    -- sin facturas: uno de baja y uno de homologación no aparecen
+    INSERT INTO emisor(nombre, razon_social, cuit, condicion_iva, punto_venta, ambiente, activo) VALUES
+      ('De Baja', 'De Baja SRL', '27222222228', 'monotributista', 2, 'produccion', 0), ('Prueba', 'Prueba SRL', '20333333331', 'monotributista', 2, 'homologacion', 1);`);
   const marzo = periodo(db, '2026-03', '2026-03-01', '2026-04-01', 'abierto').id;
   const abril = periodo(db, '2026-04', '2026-04-01', '2026-05-01', 'abierto').id;
   liquidacion(db, marzo, 1, 20, 10000000, 1000000, -2000000);
@@ -107,7 +110,7 @@ test('resumen de Hornera: conceptos, personales aparte, lo que falta pagar, disp
     INSERT INTO comprobante(periodo_id, depto_id, propietario_id, movimiento_id, emisor_id, cbte_tipo, punto_venta, numero, cae, cae_vencimiento,
       fecha, serv_desde, serv_hasta, importe, receptor_json, estado, ambiente, creado_en)
     VALUES (${marzo}, 1, 1, ${pago.id}, 1, 11, 2, 1, 'x', '2026-04-15', '2026-04-05', '2026-03-01', '2026-03-31', 80000, '{}', 'aprobado', 'produccion', 'x');
-    -- la misma factura importada de Mis Comprobantes (no suma de nuevo), una por fuera, su NC y una de hace más de un año
+    -- la misma factura importada de Mis Comprobantes (no suma de nuevo), una por fuera, su NC y una del año pasado
     INSERT INTO comprobante_arca(emisor_id, fecha, cbte_tipo, punto_venta, numero, numero_hasta, importe, importado_en) VALUES
       (1, '2026-04-05', 11, 2, 1, 1, 80000, 'x'), (1, '2026-04-20', 11, 1, 7, 7, 50000, 'x'),
       (1, '2026-04-21', 13, 1, 1, 1, 50000, 'x'), (1, '2026-01-10', 11, 1, 3, 3, 20000, 'x'), (1, '2025-01-10', 11, 1, 2, 2, 999999, 'x');`);
@@ -122,7 +125,7 @@ test('resumen de Hornera: conceptos, personales aparte, lo que falta pagar, disp
   assert.equal(h.pendiente.mes_propietarios, '2026-03');
   // Banco: 50.000 − 4.000 − 1.000 − 500 − 200 = 44.300; menos 6.000 a propietarios y 700 de limpieza
   assert.deepEqual(h.disponible, { ars: 4430000 - 600000 - 70000, usd: 0 });
-  assert.deepEqual(h.facturado.map((f) => ({ ...f })), [{ emisor: 'Emisor Uno', mes: 80000, doce: 100000 }]);
+  assert.deepEqual(h.facturado.map((f) => ({ ...f })), [{ emisor: 'Emisor Uno', tope: null, mes: 80000, anio: 100000 }]);
 });
 
 test('métricas: la estadía del propietario no es noche vendida ni a la venta', () => {

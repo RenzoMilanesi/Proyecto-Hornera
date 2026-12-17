@@ -5,7 +5,8 @@ import { liquidacionGuardada, liquidarPeriodo } from './liquidacion/servicio.ts'
 import { listarTransferencias } from './liquidacion/pagos.ts';
 import { listarLiquidaciones } from './limpieza.ts';
 import { vencimientos } from './ficha.ts';
-import { SQL_DE_HORNERA } from './misComprobantes.ts';
+import { SQL_FACTURADO } from './emisores.ts';
+import { hoyLocal } from './cotizacion.ts';
 
 export interface KpiDepto {
   codigo: string;
@@ -120,18 +121,9 @@ const personales = (db: DatabaseSync, mes: string) => db.prepare(`
   SELECT g.codigo, SUM(g.importe) AS importe FROM gasto_ajeno g JOIN periodo p ON p.id = g.periodo_id
   WHERE p.mes = ? AND g.estado = 'vigente' GROUP BY g.codigo ORDER BY g.codigo`).all(mes) as { codigo: string; importe: number }[];
 
-// Lo facturado en ARCA por emisor: lo emitido desde la app más lo importado de Mis Comprobantes que no es de la app.
-// ponytail: NC A, B y C (3, 8, 13) restan; si algún emisor usa factura de crédito electrónica, sumar 203/208/213.
-const SQL_FACTURADO = `
-  SELECT emisor_id, fecha, CASE WHEN cbte_tipo IN (3, 8, 13) THEN -importe ELSE importe END AS importe
-  FROM comprobante WHERE estado = 'aprobado' AND ambiente = 'produccion'
-  UNION ALL
-  SELECT ca.emisor_id, ca.fecha, CASE WHEN ca.cbte_tipo IN (3, 8, 13) THEN -ABS(ca.importe) ELSE ca.importe END
-  FROM comprobante_arca ca WHERE NOT ${SQL_DE_HORNERA}`;
-
 // Resumen de Hornera misma (pedido 2026-10-23): resultado por concepto, personales aparte, lo que falta pagar,
 // lo disponible y lo facturado. Lo pendiente de limpieza y propietarios es de hoy; los vencimientos, del mes elegido.
-export function resumenHornera(db: DatabaseSync, mes: string, hoy?: string) {
+export function resumenHornera(db: DatabaseSync, mes: string, hoy = hoyLocal()) {
   const { estado, avisos, resultado, cuentas } = resumenDelMes(db, mes);
   const conceptos = db.prepare(`
     SELECT COALESCE(c.nombre, 'Sin concepto') AS concepto, SUM(m.importe_ars) AS ars, SUM(m.importe_usd) AS usd
@@ -153,11 +145,14 @@ export function resumenHornera(db: DatabaseSync, mes: string, hoy?: string) {
     - suma(propietarios.filter((p) => p.moneda === moneda).map((p) => p.pendiente))
     - (moneda === 'ARS' ? suma(limpieza.map((l) => l.total)) : 0);
 
+  // En el mes elegido y en el año de hoy (contra el tope del monotributo, plan 093). Los activos de producción
+  // aparecen aunque no hayan facturado; uno de homologación o de baja, solo si tiene algo.
   const facturado = db.prepare(`
-    SELECT e.nombre AS emisor, COALESCE(SUM(CASE WHEN substr(f.fecha, 1, 7) = ? THEN f.importe END), 0) AS mes, SUM(f.importe) AS doce
-    FROM (${SQL_FACTURADO}) f JOIN emisor e ON e.id = f.emisor_id
-    WHERE substr(f.fecha, 1, 7) BETWEEN ? AND ? GROUP BY e.id ORDER BY e.nombre`).all(mes, mesAnterior(mes, 11), mes) as
-    { emisor: string; mes: number; doce: number }[];
+    SELECT e.nombre AS emisor, e.tope, COALESCE(SUM(CASE WHEN substr(f.fecha, 1, 7) = ? THEN f.importe END), 0) AS mes,
+      COALESCE(SUM(CASE WHEN substr(f.fecha, 1, 4) = ? THEN f.importe END), 0) AS anio
+    FROM emisor e LEFT JOIN (${SQL_FACTURADO}) f ON f.emisor_id = e.id
+    GROUP BY e.id HAVING (e.activo AND e.ambiente = 'produccion') OR mes <> 0 OR anio <> 0 ORDER BY e.nombre`)
+    .all(mes, hoy.slice(0, 4)) as { emisor: string; tope: number | null; mes: number; anio: number }[];
 
   return {
     mes, estado, avisos, resultado, conceptos, personales: personales(db, mes),

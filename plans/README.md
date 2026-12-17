@@ -96,6 +96,7 @@ sobre el commit `7ca8b0e` + el scaffold de la fase 2 todavía sin commitear.
 | 090 | [La marca "va a Costos" queda en cada gasto: los meses cerrados no cambian](090-gastos-a-costos-en-meses-cerrados.md) | P1 | M | — | HECHO (v0.71.0) |
 | 091 | [Comprobantes de transferencias en pagos y adelantos, y en el mail](091-comprobantes-de-transferencias.md) | P1 | L | — | HECHO (v0.72.0–v0.72.3) |
 | 092 | [Comprobantes: gracia al destildar, adjuntar desde Movimientos en meses cerrados, tests de rutas](092-comprobantes-ajustes.md) | P2 | S | 091 | HECHO (v0.72.4) |
+| 093 | [Tope del monotributo por emisor: barra de lo facturado en el año y aviso al facturar](093-tope-monotributo.md) | P1 | M | 031, 036, 082 | EN CURSO (v0.73.0: paso 1) |
 
 Planes 062–065: revisión `improve deep` de los pasos 0–4 del plan 061 (`fba59f6`, 2026-10-23), a hacer antes del paso 5. Descartado: `dbstat` (solo tamaños de páginas, no datos), `sqlite_dbpage` (no está compilado), `pragma_table_info` y `load_extension` (bloqueados por el authorizer, probado); claves de deptos guardadas en `conversacion_ia` (ya están en la misma base, en `depto_clave`); el esquema de `consulta_sql` se arma en cada pregunta (unas 60 consultas a `sqlite_master`, despreciable); tercera copia del patrón `safeStorage` en `electron/main.ts` (no vale abstraerlo).
 

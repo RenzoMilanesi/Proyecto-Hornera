@@ -6,6 +6,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import forge from 'node-forge';
 import { abrirDb } from './db.ts';
 import { crearApp } from './app.ts';
+import { facturadoDelAnio } from './emisores.ts';
 import type { Fetch } from './cotizacion.ts';
 
 async function conApi(db: DatabaseSync, fn: (base: string) => Promise<void>, opciones?: Parameters<typeof crearApp>[2]) {
@@ -182,4 +183,31 @@ test('volver a cargar el mismo certificado conserva el ticket; si ARCA dice que 
     const r = await llamar(base, 'POST', 'emisores/1/probar');
     assert.match(r.body.error, /no da otro hasta que venza/);
   }, { claves, fetchArca: yaTiene });
+});
+
+test('tope del monotributo: se guarda en centavos, vacío lo borra y lo inválido no pasa; la lista trae lo facturado del año', async () => {
+  const db = abrirDb(':memory:');
+  const anio = new Date().toLocaleDateString('sv').slice(0, 4);
+  await conApi(db, async (base) => {
+    for (const tope of [0, -1, 'x', 10.5]) {
+      assert.match((await llamar(base, 'POST', 'emisores', { ...EMISOR, tope })).body.error, /tope es un importe mayor que 0/);
+    }
+    const { body: { id } } = await llamar(base, 'POST', 'emisores', { ...EMISOR, tope: 4515165941 });
+    // Una factura de producción de este año y su NC parcial; una de homologación y una del año pasado no suman.
+    db.exec('PRAGMA foreign_keys = OFF');
+    const cbte = db.prepare(`INSERT INTO comprobante(periodo_id, depto_id, propietario_id, movimiento_id, emisor_id, cbte_tipo, punto_venta,
+      numero, cae, cae_vencimiento, fecha, serv_desde, serv_hasta, importe, receptor_json, estado, ambiente, creado_en, asociado_id)
+      VALUES (1, 1, 1, 1, ?, ?, 3, ?, 'x', '2026-01-01', ?, '2026-01-01', '2026-01-31', ?, '{}', 'aprobado', ?, 'x', ?)`);
+    const factura = cbte.run(id, 11, 1, `${anio}-02-10`, 100000, 'produccion', null).lastInsertRowid;
+    cbte.run(id, 13, 1, `${anio}-02-11`, 30000, 'produccion', factura);
+    cbte.run(id, 11, 2, `${anio}-03-01`, 500000, 'homologacion', null);
+    cbte.run(id, 11, 3, `${Number(anio) - 1}-12-31`, 900000, 'produccion', null);
+    db.exec('PRAGMA foreign_keys = ON');
+    assert.deepEqual([...facturadoDelAnio(db, anio)], [[id, 70000]]);
+
+    const [e] = (await llamar(base, 'GET', 'emisores')).body;
+    assert.deepEqual([e.tope, e.facturado_anio], [4515165941, 70000]);
+    assert.equal((await llamar(base, 'PUT', `emisores/${id}`, { ...EMISOR, tope: null })).status, 200);
+    assert.equal((await llamar(base, 'GET', 'emisores')).body[0].tope, null);
+  });
 });
