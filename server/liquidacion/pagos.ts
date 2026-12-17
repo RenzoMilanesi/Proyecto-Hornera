@@ -28,6 +28,41 @@ export interface Transferencia {
   saldadoFuera: { fecha: string; nota: string | null } | null;
   // Los vigentes y los anulados cuya factura sigue vigente (falta la NC): esos no suman a "pagado".
   pagos: { id: number; fecha: string; importe: number; cuenta: string | null; anulado?: boolean; factura?: FacturaDePago | null; externa?: FacturaExterna | null; adjuntos: Adjunto[] }[];
+  adelantos: Adelanto[];       // los del mes (pre-liquidaciones), con sus comprobantes (plan 091)
+}
+
+// Adelanto al propietario: importe positivo, en la moneda en que se cargó.
+export interface Adelanto { id: number; fecha: string; importe: number; moneda: 'ARS' | 'USD'; cuenta: string | null; detalle: string | null; adjuntos: Adjunto[] }
+
+function adelantosDe(db: DatabaseSync) {
+  const q = db.prepare(`
+    SELECT m.id, m.fecha, m.importe_ars, m.importe_usd, cu.nombre AS cuenta, m.detalle, ${SQL_ADJUNTOS} AS adjuntos
+    FROM movimiento m LEFT JOIN cuenta cu ON cu.id = m.cuenta_id
+    WHERE m.periodo_id = ? AND m.depto_id = ? AND m.tipo = 'pre_liquidacion' AND m.estado = 'vigente' ORDER BY m.fecha, m.id`);
+  return (periodoId: number, deptoId: number): Adelanto[] => (q.all(periodoId, deptoId) as any[]).map((m) => ({
+    id: m.id, fecha: m.fecha, importe: -(m.importe_usd || m.importe_ars), moneda: m.importe_usd ? 'USD' : 'ARS', cuenta: m.cuenta, detalle: m.detalle,
+    adjuntos: JSON.parse(m.adjuntos),
+  }));
+}
+
+// El mes abierto todavía no tiene liquidaciones: solo los adelantos, por depto (los activos y los que tengan alguno).
+export interface AdelantosDepto {
+  deptoId: number; codigo: string; depto: string; propietarioId: number; propietario: string; cbu: string | null; esHornera: boolean;
+  moneda: 'ARS' | 'USD'; adelantos: Adelanto[];
+}
+export function adelantosDelMes(db: DatabaseSync, mes: string): AdelantosDepto[] {
+  const p = db.prepare('SELECT id, estado FROM periodo WHERE mes = ?').get(mes) as { id: number; estado: string } | undefined;
+  if (!p) throw new Error(`No existe el período ${mes}.`);
+  if (p.estado !== 'abierto') throw new Error(`El período ${mes} está cerrado: sus adelantos se ven en cada depto.`);
+  const de = adelantosDe(db);
+  return (db.prepare(`
+    SELECT d.id, d.codigo, d.nombre, pr.id AS propietario_id, pr.nombre AS propietario, pr.cbu, pr.es_hornera, pr.moneda_liquidacion
+    FROM depto d JOIN propietario pr ON pr.id = d.propietario_id
+    WHERE d.estado = 'activo' OR EXISTS (SELECT 1 FROM movimiento m WHERE m.periodo_id = ? AND m.depto_id = d.id AND m.tipo = 'pre_liquidacion' AND m.estado = 'vigente')
+    ORDER BY d.codigo`).all(p.id) as any[]).map((d) => ({
+    deptoId: d.id, codigo: d.codigo, depto: d.nombre, propietarioId: d.propietario_id, propietario: d.propietario, cbu: d.cbu,
+    esHornera: !!d.es_hornera, moneda: d.moneda_liquidacion, adelantos: de(p.id, d.id),
+  }));
 }
 
 // Factura hecha por fuera de Hornera (Comprobantes en Línea) y vinculada al pago (plan 036).
@@ -49,6 +84,7 @@ export function listarTransferencias(db: DatabaseSync, mes: string): Transferenc
     WHERE p.mes = ? ORDER BY d.codigo`).all(mes) as any[];
   const siguiente = db.prepare('SELECT mes, estado FROM periodo WHERE mes > ? ORDER BY mes LIMIT 1').get(mes) as { mes: string; estado: string } | undefined;
   const arrastradoA = siguiente?.estado === 'cerrado' ? siguiente.mes : null;
+  const adelantos = adelantosDe(db);
   const pagosDe = db.prepare(`
     SELECT m.id, m.fecha, m.importe_ars, m.importe_usd, cu.nombre AS cuenta, m.estado = 'anulado' AS anulado,
       (SELECT json_object('id', c.id, 'estado', c.estado, 'ambiente', c.ambiente, 'cbte_tipo', c.cbte_tipo, 'punto_venta', c.punto_venta,
@@ -73,7 +109,7 @@ export function listarTransferencias(db: DatabaseSync, mes: string): Transferenc
     return {
       liquidacionId: f.id, deptoId: f.depto_id, codigo: f.codigo, depto: f.depto, propietarioId: f.propietario_id, propietario: f.propietario, cbu: f.cbu, esHornera: !!f.es_hornera,
       moneda: f.moneda, saldo, pagado, pendiente: f.saldado_fuera ? 0 : saldo - pagado, arrastradoA,
-      saldadoFuera: f.saldado_fuera ? { fecha: f.saldado_fuera, nota: f.saldado_fuera_nota } : null, pagos,
+      saldadoFuera: f.saldado_fuera ? { fecha: f.saldado_fuera, nota: f.saldado_fuera_nota } : null, pagos, adelantos: adelantos(f.periodo_id, f.depto_id),
     };
   });
 }

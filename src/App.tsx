@@ -39,7 +39,7 @@ const secciones = {
   tarjetas: { grupo: 'Hornera', titulo: 'Tarjetas', ayuda: 'Resúmenes de Visa y Mastercard contra los gastos: cada consumo con su gasto, personal o ignorado, para que nada se cuente dos veces ni quede afuera.', vista: <Tarjetas /> },
   deptos: { grupo: 'Datos', titulo: 'Deptos', ayuda: 'Los deptos que administra Hornera, con su dueño y estado. En Ficha: servicios, claves, contactos y notas.', vista: <Deptos /> },
   liquidacion: { grupo: 'Datos/Propiedades', titulo: 'Liquidación', ayuda: 'Lo que le corresponde a cada propietario. Al cerrar el mes queda guardado.', vista: <Liquidacion /> },
-  transferencias: { grupo: 'Datos/Propiedades', titulo: 'Transferencias', ayuda: 'Qué se le paga a cada propietario de un mes cerrado y la lista para el banco.', vista: <Transferencias /> },
+  transferencias: { grupo: 'Datos/Propiedades', titulo: 'Transferencias', ayuda: 'Qué se le paga a cada propietario, con sus comprobantes; en el mes abierto, los adelantos.', vista: <Transferencias /> },
   historial: { grupo: 'Datos/Propiedades', titulo: 'Historial', ayuda: 'Pagos a cada propietario mes a mes: lo liquidado, lo pagado y lo pendiente.', vista: <Historial /> },
   propietarios: { grupo: 'Datos/Propiedades', titulo: 'Propietarios', ayuda: 'Dueños de los deptos y en qué moneda se les liquida.', vista: <Propietarios /> },
   stays: { grupo: 'Herramientas', titulo: 'Stays', ayuda: 'Trae reservas y pagos del mes desde Stays.', vista: <Stays /> },

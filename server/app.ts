@@ -17,7 +17,7 @@ import { auditar, conIa, listarAuditoria, nombrePc, pcActual } from './auditoria
 import { actualizarCotizacion, type Fetch } from './cotizacion.ts';
 import { anularMovimiento, cambiarAdjuntos, crearMovimiento, editarMovimiento, listarMovimientos, marcarConceptoCosto, transferir } from './movimientos.ts';
 import { cerrarPeriodo, reabrirPeriodo } from './liquidacion/cierre.ts';
-import { desmarcarSaldadoFuera, excelTransferencias, listarTransferencias, pagarLiquidacion, saldarFuera, saldarFueraHasta } from './liquidacion/pagos.ts';
+import { adelantosDelMes, desmarcarSaldadoFuera, excelTransferencias, listarTransferencias, pagarLiquidacion, saldarFuera, saldarFueraHasta } from './liquidacion/pagos.ts';
 import { hojaDepto } from './liquidacion/hoja.ts';
 import { historial } from './liquidacion/historial.ts';
 import { elasticidadDelMes, evolucion, resumenDelMes, resumenHornera } from './resumen.ts';
@@ -549,6 +549,7 @@ export function crearApp(db: DatabaseSync, version: string, opciones: { credenci
   app.post('/api/periodos/:mes/cerrar', (req, res) => intentar(res, () => cerrarPeriodo(db, req.params.mes)));
   app.post('/api/periodos/:mes/reabrir', (req, res) => intentar(res, () => reabrirPeriodo(db, req.params.mes)));
   app.get('/api/transferencias', (req, res) => { res.json(listarTransferencias(db, String(req.query.mes ?? ''))); });
+  app.get('/api/transferencias/adelantos', (req, res) => intentar(res, () => adelantosDelMes(db, String(req.query.mes ?? ''))));
   app.post('/api/liquidaciones/:id/pagar', (req, res) => intentar(res, () => ({ id: pagarLiquidacion(db, Number(req.params.id), req.body ?? {}) })));
   app.post('/api/liquidaciones/:id/saldado-fuera', (req, res) => intentar(res, () => saldarFuera(db, Number(req.params.id), req.body ?? {})));
   app.delete('/api/liquidaciones/:id/saldado-fuera', (req, res) => intentar(res, () => desmarcarSaldadoFuera(db, Number(req.params.id))));

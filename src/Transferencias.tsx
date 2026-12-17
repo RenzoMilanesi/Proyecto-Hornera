@@ -1,23 +1,24 @@
 // Transferencias a propietarios de un mes cerrado: qué se le paga a cada uno, "marcar pagado"
-// (genera el movimiento "Liquidacion periodo") y la lista para el banco en Excel.
+// (genera el movimiento "Liquidacion periodo") y la lista para el banco en Excel. En el mes abierto, los adelantos.
+// Cada pago y adelanto lleva sus comprobantes de transferencia (plan 091).
 import { useEffect, useState } from 'react';
-import { Alert, Button, Card, Checkbox, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Switch, Table, Tag, Typography } from 'antd';
+import { Alert, Button, Card, Checkbox, Form, Input, InputNumber, Modal, Popconfirm, Radio, Select, Space, Switch, Table, Tag, Typography } from 'antd';
 import { mesVisto } from './Asistente.tsx';
 import { Clips, ElegirAdjuntos, type Adjunto } from './Adjuntos.tsx';
 import type { TableColumnsType } from 'antd';
 import { excel, type Columna } from './columnas.ts';
-import type { FacturaDePago, FacturaExterna, Transferencia } from '../server/liquidacion/pagos.ts';
+import type { Adelanto, AdelantosDepto, FacturaDePago, FacturaExterna, Transferencia } from '../server/liquidacion/pagos.ts';
 import type { FacturaExterna as Externa } from '../server/misComprobantes.ts';
 import type { LoteAFacturar } from '../server/facturacion.ts';
 import type { AEnviar } from '../server/mails.ts';
-import { descargarPdfComprobante, entradaPlata, enviar, fecha, get, hoy, pesos, red, simbolo, useUnaVez } from './api.ts';
+import { descargarPdfComprobante, entradaPlata, enviar, fecha, fechaPorDefecto, get, hoy, pesos, red, simbolo, useUnaVez } from './api.ts';
 
 interface Periodo { mes: string; estado: string; fecha_pago: string }
 interface Cuenta { id: number; nombre: string; moneda: 'ARS' | 'USD'; activo: number }
 const derecha = { align: 'right' as const, onCell: () => ({ style: { whiteSpace: 'nowrap' as const } }) };
 
 // `delMes`: comprobantes ya subidos del propietario en el mes, para tildar el de una transferencia que cubre varios deptos.
-export function FormPago({ t, fecha, cuentas, delMes, alCerrar }: { t?: Transferencia; fecha: string; cuentas: Cuenta[]; delMes?: Adjunto[]; alCerrar: (guardado: boolean, pagoId?: number) => void }) {
+export function FormPago({ t, fecha, cuentas, delMes, alCerrar }: { t?: Omit<Transferencia, 'adelantos'>; fecha: string; cuentas: Cuenta[]; delMes?: Adjunto[]; alCerrar: (guardado: boolean, pagoId?: number) => void }) {
   const [form] = Form.useForm();
   const [error, setError] = useState<string>();
   const [adjuntos, setAdjuntos] = useState<Adjunto[]>([]);
@@ -101,7 +102,7 @@ export function FormAdjuntos({ m, delMes, alCerrar }: { m?: AAdjuntar; delMes?: 
 
 // "Saldado por fuera": una deuda de antes de la app que ya se resolvió. No registra pago, no toca cuentas ni se factura.
 // Con `t`, la liquidación de un depto; con `hasta`, todo lo pendiente de los meses cerrados hasta ese mes (carga inicial).
-export type Saldar = { t: Transferencia; hasta?: undefined } | { hasta: string; cantidad: number; t?: undefined };
+export type Saldar = { t: Omit<Transferencia, 'adelantos'>; hasta?: undefined } | { hasta: string; cantidad: number; t?: undefined };
 export function FormSaldado({ s, alCerrar }: { s?: Saldar; alCerrar: (guardado: boolean) => void }) {
   const [form] = Form.useForm();
   const [error, setError] = useState<string>();
@@ -584,13 +585,82 @@ export function EstadoFactura({ f, externa, anulado, alFacturar, alAnularFactura
   );
 }
 
+// Un adelanto (pre-liquidación) cargado desde Transferencias en el mes abierto (plan 091): el mismo movimiento que en Movimientos.
+export function FormAdelanto({ d, mes, cuentas, delMes, alCerrar }: {
+  d?: AdelantosDepto; mes: string; cuentas: Cuenta[]; delMes?: Adjunto[]; alCerrar: (guardado: boolean) => void;
+}) {
+  const [form] = Form.useForm();
+  const [error, setError] = useState<string>();
+  const [adjuntos, setAdjuntos] = useState<Adjunto[]>([]);
+  const moneda = Form.useWatch('moneda', form) as 'ARS' | 'USD' | undefined;
+  useEffect(() => {
+    if (d) { setError(undefined); setAdjuntos([]); form.setFieldsValue({ fecha: fechaPorDefecto(mes), moneda: d.moneda, importe: null, cuenta_id: null, detalle: 'Adelanto' }); }
+  }, [d, mes, form]);
+  const [guardar, guardando] = useUnaVez(async () => {
+    const v = await form.validateFields();
+    const importe = -Math.round(v.importe * 100);
+    try {
+      await enviar('movimientos', 'POST', {
+        mes, fecha: v.fecha, depto: d!.codigo, tipo: 'pre_liquidacion', concepto: null, detalle: v.detalle || null,
+        importe_ars: v.moneda === 'ARS' ? importe : 0, importe_usd: v.moneda === 'USD' ? importe : 0, cuenta_id: v.cuenta_id ?? null,
+        adjuntos: adjuntos.map((a) => a.id),
+      });
+      alCerrar(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  });
+  return (
+    <Modal open={!!d} title={d && `Adelanto a ${d.propietario} por ${d.codigo}`} okText="Cargar adelanto" cancelText="Cancelar" onOk={guardar}
+      confirmLoading={guardando} onCancel={() => alCerrar(false)} width={560} destroyOnHidden>
+      {d && (
+        <dl className="ficha">
+          <dt>Propietario</dt><dd><b>{d.propietario}</b></dd>
+          <dt>CBU/CVU</dt>
+          <dd>{d.esHornera ? <Tag>Nosotros</Tag> : d.cbu ? <Typography.Text copyable code>{d.cbu}</Typography.Text> : <Tag color="orange">no informado</Tag>}</dd>
+          <dt>Mes</dt><dd><b>{mes}</b> · se descuenta en su liquidación</dd>
+        </dl>
+      )}
+      <Form form={form} layout="vertical">
+        <Space wrap align="start" size="middle">
+          <Form.Item label="Fecha" name="fecha" rules={[{ required: true, message: 'Falta la fecha' }]}><Input type="date" style={{ width: 170 }} /></Form.Item>
+          <Form.Item label="Moneda" name="moneda"><Radio.Group optionType="button" options={['ARS', 'USD']} onChange={() => form.setFieldValue('cuenta_id', null)} /></Form.Item>
+          <Form.Item label="Importe" name="importe" rules={[{ required: true, message: 'Falta el importe' }, { type: 'number', min: 0.01, message: 'Mayor que 0' }]}>
+            <InputNumber {...entradaPlata} prefix={simbolo(moneda)} style={{ width: 200 }} />
+          </Form.Item>
+        </Space>
+        <Form.Item label="Sale de la cuenta" name="cuenta_id" extra={`Solo cuentas en ${moneda ?? ''}. Vacío si no sale de una cuenta.`}>
+          <Select allowClear placeholder="Sin cuenta" options={cuentas.filter((c) => c.activo && c.moneda === moneda).map((c) => ({ value: c.id, label: c.nombre }))} />
+        </Form.Item>
+        <Form.Item label="Detalle" name="detalle"><Input /></Form.Item>
+        <Form.Item label="Comprobantes de la transferencia" extra="Opcional: se pueden sumar después. Van en el mail del mes al propietario.">
+          <ElegirAdjuntos valor={adjuntos} onChange={setAdjuntos} delMes={delMes} alError={setError} />
+        </Form.Item>
+      </Form>
+      {error && <Alert type="error" showIcon title={error} />}
+    </Modal>
+  );
+}
+
+// Pagos y adelantos de un depto en el mes, juntos y por fecha.
+type MovDepto = {
+  id: number; tipo: 'Adelanto' | 'Pago'; fecha: string; importe: number; moneda: 'ARS' | 'USD'; cuenta: string | null; anulado?: boolean;
+  adjuntos: Adjunto[]; pago?: Transferencia['pagos'][number];
+};
+const movsDe = (d: { moneda: 'ARS' | 'USD'; adelantos: Adelanto[]; pagos?: Transferencia['pagos'] }): MovDepto[] => [
+  ...d.adelantos.map((a) => ({ ...a, tipo: 'Adelanto' as const })),
+  ...(d.pagos ?? []).map((p) => ({ ...p, tipo: 'Pago' as const, moneda: d.moneda, pago: p })),
+].sort((a, b) => a.fecha.localeCompare(b.fecha) || a.id - b.id);
+
 export function Transferencias() {
   const [periodos, setPeriodos] = useState<Periodo[]>([]);
   const [mes, setMes] = useState<string>();
   mesVisto.valor = mes ?? ''; // para el asistente
   const [filas, setFilas] = useState<Transferencia[]>();
+  const [abiertos, setAbiertos] = useState<AdelantosDepto[]>(); // el mes abierto: solo adelantos (plan 091)
   const [cuentas, setCuentas] = useState<Cuenta[]>([]);
   const [pagando, setPagando] = useState<Transferencia>();
+  const [adelantando, setAdelantando] = useState<AdelantosDepto>();
   const [saldando, setSaldando] = useState<Saldar>();
   const [facturando, setFacturando] = useState<AFacturar>();
   const [nc, setNc] = useState<{ factura: FacturaNC; codigo: string }>();
@@ -600,21 +670,25 @@ export function Transferencias() {
   const [soloPendientes, setSoloPendientes] = useState(false);
   const [error, setError] = useState<string>();
   const [version, setVersion] = useState(0);
+  const abierto = periodos.find((p) => p.mes === mes)?.estado === 'abierto';
 
   useEffect(() => {
     get<Periodo[]>('periodos').then((ps) => {
-      const cerrados = ps.filter((p) => p.estado === 'cerrado');
-      setPeriodos(cerrados);
-      setMes(cerrados[0]?.mes);
+      setPeriodos(ps.filter((p) => p.estado === 'cerrado' || p.estado === 'abierto'));
+      setMes((ps.find((p) => p.estado === 'cerrado') ?? ps.find((p) => p.estado === 'abierto'))?.mes);
     }, (e) => setError(String(e)));
     get<Cuenta[]>('cuentas').then(setCuentas, (e) => setError(String(e)));
   }, []);
-  useEffect(() => { if (mes) get<Transferencia[]>(`transferencias?mes=${mes}`).then(setFilas, (e) => setError(String(e))); }, [mes, version]);
+  useEffect(() => {
+    if (!mes) return;
+    if (abierto) get<AdelantosDepto[]>(`transferencias/adelantos?mes=${mes}`).then((a) => { setAbiertos(a); setFilas(undefined); }, (e) => setError(String(e)));
+    else get<Transferencia[]>(`transferencias?mes=${mes}`).then((f) => { setFilas(f); setAbiertos(undefined); }, (e) => setError(String(e)));
+  }, [mes, abierto, version]);
 
-  const anular = async (id: number, t: Transferencia) => {
+  const anular = async (id: number, codigo: string) => {
     try {
       const { facturaVigente } = await enviar<{ facturaVigente: FacturaNC | null }>(`movimientos/${id}/anular`, 'POST', {});
-      if (facturaVigente) setNc({ factura: facturaVigente, codigo: t.codigo });
+      if (facturaVigente) setNc({ factura: facturaVigente, codigo });
       setVersion((v) => v + 1);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -638,19 +712,55 @@ export function Transferencias() {
     URL.revokeObjectURL(enlace.href);
   };
 
-  // Los comprobantes ya subidos del propietario en el mes: los de todos sus deptos.
+  // Los comprobantes ya subidos del propietario en el mes: los de los pagos y adelantos de todos sus deptos.
   const delMes = (propietarioId?: number) => {
     const vistos = new Map<number, Adjunto>();
-    for (const t of filas ?? []) if (t.propietarioId === propietarioId) for (const p of t.pagos) for (const a of p.adjuntos) vistos.set(a.id, a);
+    for (const d of [...(filas ?? []), ...(abiertos ?? [])]) {
+      if (d.propietarioId === propietarioId) for (const m of movsDe(d)) for (const a of m.adjuntos) vistos.set(a.id, a);
+    }
     return [...vistos.values()];
   };
+  // La tabla desplegada de un depto: sus adelantos y pagos, con sus comprobantes. Un adelanto se anula solo con el mes abierto.
+  const detalle = (d: { codigo: string; propietario: string; propietarioId: number; esHornera: boolean; moneda: 'ARS' | 'USD'; adelantos: Adelanto[]; pagos?: Transferencia['pagos'] }) => (
+    <Table<MovDepto> size="small" pagination={false} rowKey="id" dataSource={movsDe(d)} columns={[
+      { title: 'Tipo', dataIndex: 'tipo', render: (v: string) => <Tag color={v === 'Pago' ? 'blue' : 'purple'}>{v}</Tag> },
+      { title: 'Fecha', dataIndex: 'fecha', render: (v: string, m) => (m.anulado ? <Typography.Text delete>{v}</Typography.Text> : v) },
+      { title: 'Importe', dataIndex: 'importe', ...derecha, render: (v: number, m) => (m.anulado ? <Typography.Text delete>{pesos(v, m.moneda)}</Typography.Text> : pesos(v, m.moneda)) },
+      { title: 'Cuenta', dataIndex: 'cuenta' },
+      {
+        title: 'Comprobantes', key: 'adjuntos', render: (_: unknown, m) => (
+          <Space size={4}>
+            {m.adjuntos.length ? <Clips adjuntos={m.adjuntos} /> : !m.anulado && <Tag color="orange">sin comprobante</Tag>}
+            <Button size="small" type="link" onClick={() => setAdjuntando({ propietarioId: d.propietarioId,
+              m: { id: m.id, tipo: m.tipo, codigo: d.codigo, propietario: d.propietario, fecha: m.fecha, importe: pesos(m.importe, m.moneda), adjuntos: m.adjuntos } })}>
+              {m.adjuntos.length ? 'Cambiar' : 'Adjuntar'}
+            </Button>
+          </Space>
+        ),
+      },
+      ...(!d.pagos?.length ? [] : [{
+        title: 'Factura', key: 'factura', render: (_: unknown, { pago: p }: MovDepto) => p && !d.esHornera && (
+          <EstadoFactura f={p.factura} externa={p.externa} anulado={p.anulado} alFacturar={() => setFacturando({ pagoId: p.id, codigo: d.codigo, moneda: d.moneda })}
+            alAnularFactura={() => setNc({ factura: p.factura as FacturaNC, codigo: d.codigo })} alPdf={() => pdfFactura(p.factura!.id)} />
+        ),
+      }]),
+      {
+        title: '', key: 'anular', ...derecha, render: (_: unknown, m) => (m.anulado ? <Tag>anulado</Tag> : (m.pago || abierto) &&
+          <Popconfirm title={`El ${m.tipo.toLowerCase()} queda anulado (no se borra).`} okText="Anular" cancelText="No" onConfirm={() => anular(m.id, d.codigo)}>
+            <Button size="small" danger>Anular</Button>
+          </Popconfirm>
+        ),
+      },
+    ]} />
+  );
+  const cbu = (d: { esHornera: boolean; cbu: string | null }) => (d.esHornera ? <Tag>Nosotros</Tag> : d.cbu ?? <Tag color="orange">no informado</Tag>);
   const columnas: Columna<Transferencia>[] = [
     { title: 'Depto', dataIndex: 'codigo', width: 70, filtrar: true, render: (v: string) => <b>{v}</b> },
     { title: 'Propietario', dataIndex: 'propietario', ellipsis: true, filtrar: true },
-    { title: 'CBU/CVU', key: 'cbu', render: (_: unknown, t) => (t.esHornera ? <Tag>Nosotros</Tag> : t.cbu ?? <Tag color="orange">no informado</Tag>) },
+    { title: 'CBU/CVU', key: 'cbu', render: (_: unknown, t) => cbu(t) },
     { title: 'Saldo', dataIndex: 'saldo', ...derecha, render: (_: unknown, t) => <Typography.Text type={t.saldo < 0 ? 'danger' : undefined}>{pesos(t.saldo, t.moneda)}</Typography.Text> },
     { title: 'Pagado', dataIndex: 'pagado', ...derecha, render: (_: unknown, t) => (t.pagado ? pesos(t.pagado, t.moneda) : '') },
-    { title: 'Comprobantes', key: 'adjuntos', render: (_: unknown, t) => <EstadoAdjuntos movs={t.pagos} /> },
+    { title: 'Comprobantes', key: 'adjuntos', render: (_: unknown, t) => <EstadoAdjuntos movs={movsDe(t)} /> },
     {
       title: 'Pendiente', dataIndex: 'pendiente', ...derecha,
       render: (_: unknown, t) => (t.saldadoFuera ? <TagSaldado s={t.saldadoFuera} />
@@ -663,72 +773,66 @@ export function Transferencias() {
       ),
     },
   ];
+  const sumaAdelantos = (d: AdelantosDepto, moneda: 'ARS' | 'USD') => d.adelantos.filter((a) => a.moneda === moneda).reduce((s, a) => s + a.importe, 0);
+  const columnasAbierto: Columna<AdelantosDepto>[] = [
+    { title: 'Depto', dataIndex: 'codigo', width: 70, filtrar: true, render: (v: string) => <b>{v}</b> },
+    { title: 'Propietario', dataIndex: 'propietario', ellipsis: true, filtrar: true },
+    { title: 'CBU/CVU', key: 'cbu', render: (_: unknown, d) => cbu(d) },
+    {
+      title: 'Adelantos', key: 'adelantos', ...derecha, render: (_: unknown, d) => (['ARS', 'USD'] as const).filter((m) => sumaAdelantos(d, m))
+        .map((m) => <div key={m}>{pesos(sumaAdelantos(d, m), m)}</div>),
+    },
+    { title: 'Comprobantes', key: 'adjuntos', render: (_: unknown, d) => <EstadoAdjuntos movs={d.adelantos} /> },
+    { title: '', key: 'cargar', ...derecha, render: (_: unknown, d) => <Button size="small" onClick={() => setAdelantando(d)}>Cargar adelanto</Button> },
+  ];
   const aPagar = (filas ?? []).filter((t) => t.pendiente > 0 && !t.arrastradoA);
   const totales = (moneda: 'ARS' | 'USD') => aPagar.filter((t) => t.moneda === moneda).reduce((s, t) => s + t.pendiente, 0);
+  const recargar = (guardado: boolean) => { if (guardado) setVersion((v) => v + 1); };
 
   return (
     <Space orientation="vertical" size="large" style={{ width: '100%' }}>
       <Card size="small">
         <Space wrap size="large">
-          <Select style={{ width: 160 }} value={mes} onChange={setMes} placeholder="Mes cerrado" options={periodos.map((p) => ({ value: p.mes, label: p.mes }))} />
-          <Button disabled={!mes} onClick={exportar}>Exportar a Excel</Button>
-          <Button disabled={!mes} onClick={() => setLote(mes)}>Facturar pagos del mes</Button>
-          <Button disabled={!mes} onClick={() => setLoteMails(mes)}>Enviar por mail</Button>
-          <Space><Switch size="small" checked={soloPendientes} onChange={setSoloPendientes} /> Solo pendientes</Space>
-          {filas && <Typography.Text>Pendiente: <b>{pesos(totales('ARS'))}</b> · <b>{pesos(totales('USD'), 'USD')}</b> ({aPagar.length} deptos)</Typography.Text>}
-          {mes && <Button onClick={() => setSaldando({ hasta: mes, cantidad: (filas ?? []).filter(saldable).length })}>Saldar por fuera hasta {mes}</Button>}
+          <Select style={{ width: 180 }} value={mes} onChange={setMes} placeholder="Mes"
+            options={periodos.map((p) => ({ value: p.mes, label: p.estado === 'abierto' ? `${p.mes} · abierto` : p.mes }))} />
+          {abierto ? (
+            <Typography.Text type="secondary">Mes abierto: acá se cargan los adelantos. Lo que se le paga a cada uno sale al cerrar el mes en Liquidación.</Typography.Text>
+          ) : (
+            <>
+              <Button disabled={!mes} onClick={exportar}>Exportar a Excel</Button>
+              <Button disabled={!mes} onClick={() => setLote(mes)}>Facturar pagos del mes</Button>
+              <Button disabled={!mes} onClick={() => setLoteMails(mes)}>Enviar por mail</Button>
+              <Space><Switch size="small" checked={soloPendientes} onChange={setSoloPendientes} /> Solo pendientes</Space>
+              {filas && <Typography.Text>Pendiente: <b>{pesos(totales('ARS'))}</b> · <b>{pesos(totales('USD'), 'USD')}</b> ({aPagar.length} deptos)</Typography.Text>}
+              {mes && <Button onClick={() => setSaldando({ hasta: mes, cantidad: (filas ?? []).filter(saldable).length })}>Saldar por fuera hasta {mes}</Button>}
+            </>
+          )}
         </Space>
       </Card>
-      {!periodos.length && !error && <Alert type="info" showIcon title="No hay meses cerrados: las transferencias salen al cerrar el mes en Liquidación." />}
+      {!periodos.length && !error && <Alert type="info" showIcon title="No hay meses: se crean al traer el mes de Stays o importar el Excel." />}
       {error && <Alert type="error" showIcon closable title={error} onClose={() => setError(undefined)} />}
-      <Table<Transferencia> rowKey="liquidacionId" size="small" pagination={false} sticky scroll={{ x: 'max-content' }} loading={!!mes && !filas}
-        dataSource={soloPendientes ? aPagar : filas} columns={excel(columnas, filas)}
-        expandable={{
-          rowExpandable: (t) => t.pagos.length > 0,
-          expandedRowRender: (t) => (
-            <Table size="small" pagination={false} rowKey="id" dataSource={t.pagos} columns={[
-              { title: 'Fecha', dataIndex: 'fecha', render: (v: string, p) => (p.anulado ? <Typography.Text delete>{v}</Typography.Text> : v) },
-              { title: 'Importe', dataIndex: 'importe', ...derecha, render: (v: number, p) => (p.anulado ? <Typography.Text delete>{pesos(v, t.moneda)}</Typography.Text> : pesos(v, t.moneda)) },
-              { title: 'Cuenta', dataIndex: 'cuenta' },
-              {
-                title: 'Comprobantes', key: 'adjuntos', render: (_: unknown, p) => (
-                  <Space size={4}>
-                    {p.adjuntos.length ? <Clips adjuntos={p.adjuntos} /> : !p.anulado && <Tag color="orange">sin comprobante</Tag>}
-                    <Button size="small" type="link" onClick={() => setAdjuntando({ propietarioId: t.propietarioId,
-                      m: { id: p.id, tipo: 'Pago', codigo: t.codigo, propietario: t.propietario, fecha: p.fecha, importe: pesos(p.importe, t.moneda), adjuntos: p.adjuntos } })}>
-                      {p.adjuntos.length ? 'Cambiar' : 'Adjuntar'}
-                    </Button>
-                  </Space>
-                ),
-              },
-              {
-                title: 'Factura', key: 'factura', render: (_: unknown, p) => !t.esHornera && (
-                  <EstadoFactura f={p.factura} externa={p.externa} anulado={p.anulado} alFacturar={() => setFacturando({ pagoId: p.id, codigo: t.codigo, moneda: t.moneda })}
-                    alAnularFactura={() => setNc({ factura: p.factura as FacturaNC, codigo: t.codigo })} alPdf={() => pdfFactura(p.factura!.id)} />
-                ),
-              },
-              {
-                title: '', key: 'anular', ...derecha, render: (_: unknown, p) => (p.anulado ? <Tag>anulado</Tag> :
-                  <Popconfirm title="El pago queda anulado (no se borra)." okText="Anular" cancelText="No" onConfirm={() => anular(p.id, t)}>
-                    <Button size="small" danger>Anular</Button>
-                  </Popconfirm>
-                ),
-              },
-            ]} />
-          ),
-        }} />
+      {abierto ? (
+        <Table<AdelantosDepto> rowKey="deptoId" size="small" pagination={false} sticky scroll={{ x: 'max-content' }} loading={!abiertos}
+          dataSource={abiertos} columns={excel(columnasAbierto, abiertos)}
+          expandable={{ rowExpandable: (d) => d.adelantos.length > 0, expandedRowRender: detalle }} />
+      ) : (
+        <Table<Transferencia> rowKey="liquidacionId" size="small" pagination={false} sticky scroll={{ x: 'max-content' }} loading={!!mes && !filas}
+          dataSource={soloPendientes ? aPagar : filas} columns={excel(columnas, filas)}
+          expandable={{ rowExpandable: (t) => t.pagos.length + t.adelantos.length > 0, expandedRowRender: detalle }} />
+      )}
       <FormPago t={pagando} fecha={periodos.find((p) => p.mes === mes)?.fecha_pago ?? ''} cuentas={cuentas} delMes={delMes(pagando?.propietarioId)}
         alCerrar={(guardado, pagoId) => {
           if (pagoId && pagando && !pagando.esHornera) setFacturando({ pagoId, codigo: pagando.codigo, moneda: pagando.moneda });  // ofrece la factura del pago
           setPagando(undefined);
-          if (guardado) setVersion((v) => v + 1);
+          recargar(guardado);
         }} />
-      <FormAdjuntos m={adjuntando?.m} delMes={delMes(adjuntando?.propietarioId)} alCerrar={(guardado) => { setAdjuntando(undefined); if (guardado) setVersion((v) => v + 1); }} />
-      <FormSaldado s={saldando} alCerrar={(guardado) => { setSaldando(undefined); if (guardado) setVersion((v) => v + 1); }} />
-      <FormFactura a={facturando} alCerrar={(cambio) => { setFacturando(undefined); if (cambio) setVersion((v) => v + 1); }} />
+      <FormAdelanto d={adelantando} mes={mes ?? ''} cuentas={cuentas} delMes={delMes(adelantando?.propietarioId)} alCerrar={(guardado) => { setAdelantando(undefined); recargar(guardado); }} />
+      <FormAdjuntos m={adjuntando?.m} delMes={delMes(adjuntando?.propietarioId)} alCerrar={(guardado) => { setAdjuntando(undefined); recargar(guardado); }} />
+      <FormSaldado s={saldando} alCerrar={(guardado) => { setSaldando(undefined); recargar(guardado); }} />
+      <FormFactura a={facturando} alCerrar={(cambio) => { setFacturando(undefined); recargar(cambio); }} />
       <FormLoteMails mes={loteMails} alCerrar={() => setLoteMails(undefined)} />
-      <FormLoteFacturas mes={lote} alCerrar={(cambio) => { setLote(undefined); if (cambio) setVersion((v) => v + 1); }} />
-      <FormNotaCredito nc={nc} alCerrar={(cambio) => { setNc(undefined); if (cambio) setVersion((v) => v + 1); }} />
+      <FormLoteFacturas mes={lote} alCerrar={(cambio) => { setLote(undefined); recargar(cambio); }} />
+      <FormNotaCredito nc={nc} alCerrar={(cambio) => { setNc(undefined); recargar(cambio); }} />
     </Space>
   );
 }

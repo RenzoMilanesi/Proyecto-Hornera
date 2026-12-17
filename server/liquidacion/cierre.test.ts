@@ -5,7 +5,7 @@ import * as XLSX from 'xlsx';
 import { abrirDb } from '../db.ts';
 import { crearMovimiento, anularMovimiento } from '../movimientos.ts';
 import { cerrarPeriodo, reabrirPeriodo } from './cierre.ts';
-import { desmarcarSaldadoFuera, excelTransferencias, listarTransferencias, pagarLiquidacion, saldarFuera, saldarFueraHasta } from './pagos.ts';
+import { adelantosDelMes, desmarcarSaldadoFuera, excelTransferencias, listarTransferencias, pagarLiquidacion, saldarFuera, saldarFueraHasta } from './pagos.ts';
 import { historial } from './historial.ts';
 import { liquidacionGuardada, liquidarPeriodo } from './servicio.ts';
 import { hojaDepto } from './hoja.ts';
@@ -100,6 +100,26 @@ test('marcar pagado con comprobantes: quedan en el pago; uno que no existe no de
   pagarLiquidacion(db, t.liquidacionId, { cuenta_id: 1, fecha: '2026-06-10', importe: 1000, adjuntos: [pdf] });
   pagarLiquidacion(db, t.liquidacionId, { cuenta_id: 1, fecha: '2026-06-11', importe: 1000 });
   assert.deepEqual(listarTransferencias(db, '2026-05')[0].pagos.map((p) => p.adjuntos), [[{ id: pdf, nombre: 'transferencia.pdf' }], []]);
+});
+
+test('adelantos: en el mes abierto por depto (activos o con adelantos); al cerrar, en la transferencia del depto (plan 091)', () => {
+  const db = base();
+  db.exec(`INSERT INTO depto(codigo, nombre, propietario_id, estado) VALUES ('BBB', 'Depto B', 1, 'inactivo'), ('CCC', 'Depto C', 1, 'inactivo')`);
+  const pdf = guardarAdjunto(db, 'adelanto.pdf', Buffer.from('%PDF-1.4 ficticio'));
+  const adelanto = (depto: string, importe_ars: number, importe_usd = 0, adjuntos: number[] = []) => crearMovimiento(db, {
+    mes: '2026-05', fecha: '2026-05-15', depto, tipo: 'pre_liquidacion', concepto: null, detalle: 'Adelanto', importe_ars, importe_usd, cuenta_id: null, adjuntos });
+  adelanto('AAA', -200000, 0, [pdf]);
+  adelanto('CCC', 0, -5000);
+  anularMovimiento(db, adelanto('AAA', -1000)); // un anulado no aparece
+  const abierto = adelantosDelMes(db, '2026-05');
+  assert.deepEqual(abierto.map((d) => [d.codigo, d.adelantos.map((a) => [a.importe, a.moneda, a.adjuntos.map((x) => x.nombre)])]),
+    [['AAA', [[200000, 'ARS', ['adelanto.pdf']]]], ['CCC', [[5000, 'USD', []]]]]); // BBB inactivo y sin adelantos: no
+  assert.throws(() => adelantosDelMes(db, '2026-04'), /está cerrado/);
+  assert.throws(() => adelantosDelMes(db, '2030-01'), /No existe el período/);
+
+  cerrarPeriodo(db, '2026-05');
+  const aaa = listarTransferencias(db, '2026-05').find((t) => t.codigo === 'AAA')!;
+  assert.deepEqual(aaa.adelantos.map((a) => [a.importe, a.adjuntos.length]), [[200000, 1]]);
 });
 
 test('un mes importado del Excel no se reabre', () => {
