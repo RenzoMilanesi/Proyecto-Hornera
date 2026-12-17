@@ -1,13 +1,14 @@
 // Quién factura los honorarios en ARCA (Lautaro, Amancay) y su certificado (plan 031).
 import { useEffect, useState } from 'react';
-import { Alert, Button, Col, Form, Input, InputNumber, Modal, Popconfirm, Radio, Row, Select, Space, Switch, Table, Tag, theme, Typography, Upload } from 'antd';
-import { enviar, fecha, get, useUnaVez } from './api.ts';
+import { Alert, Button, Col, Form, Input, InputNumber, Modal, Popconfirm, Progress, Radio, Row, Select, Space, Switch, Table, Tag, theme, Typography, Upload } from 'antd';
+import { entradaPlata, enviar, fecha, get, hoy, nivelTope, pesos, useUnaVez } from './api.ts';
 
 interface Emisor {
   id: number; nombre: string; razon_social: string; cuit: string; condicion_iva: string; punto_venta: number;
   domicilio: string | null; ingresos_brutos: string | null; inicio_actividades: string | null;
   ambiente: 'homologacion' | 'produccion'; activo: number;
   certificado: { alias: string; vence: string } | null; tiene_clave: boolean;
+  tope: number | null; facturado_anio: number;   // centavos; lo facturado desde el 01/01 (plan 093)
 }
 
 const CONDICIONES = [
@@ -19,6 +20,24 @@ const NOMBRE_CBTE: Record<number, string> = { 1: 'Factura A', 6: 'Factura B', 11
 const cuitConGuiones = (c: string) => `${c.slice(0, 2)}-${c.slice(2, 10)}-${c.slice(10)}`;
 const diasHasta = (iso: string) => Math.floor((new Date(`${iso}T00:00:00`).getTime() - Date.now()) / 86_400_000);
 const ambiente = (a: Emisor['ambiente']) => (a === 'produccion' ? <Tag color="green">producción</Tag> : <Tag color="orange">homologación</Tag>);
+
+// Lo facturado contra el tope del monotributo (plan 093): amarilla desde el 80 %, roja al pasarlo. Sin tope, solo el importe.
+export function BarraTope({ facturado, tope }: { facturado: number; tope: number | null }) {
+  const { token } = theme.useToken();
+  const nivel = nivelTope(facturado, tope);
+  if (!nivel || !tope) return <Typography.Text type="secondary">{pesos(facturado)} · sin tope cargado</Typography.Text>;
+  const pct = Math.round((facturado / tope) * 100);
+  return (
+    <div style={{ minWidth: 220 }}>
+      {/* status explícito: con 100 % antd la pintaría de verde ("success") */}
+      <Progress percent={Math.max(0, Math.min(pct, 100))} format={() => `${pct} %`} size="small" style={{ margin: 0 }}
+        status={nivel === 'pasa' ? 'exception' : 'normal'} strokeColor={nivel === 'cerca' ? token.colorWarning : undefined} />
+      <Typography.Text type={nivel === 'pasa' ? 'danger' : 'secondary'} style={{ fontSize: 12 }}>
+        {pesos(facturado)} de {pesos(tope)}{nivel === 'pasa' && ` · se pasó por ${pesos(facturado - tope)}`}
+      </Typography.Text>
+    </div>
+  );
+}
 
 // Estado del certificado: vencido, por vencer (30 días), sin clave en esta PC o al día.
 function EstadoCertificado({ e }: { e: Emisor }) {
@@ -40,12 +59,12 @@ function FormEmisor({ e, abierto, alCerrar }: { e?: Emisor; abierto: boolean; al
   useEffect(() => {
     if (!abierto) return;
     setError(undefined);
-    form.setFieldsValue(e ? { ...e, activo: !!e.activo } : { condicion_iva: 'monotributista', ambiente: 'homologacion', activo: true });
+    form.setFieldsValue(e ? { ...e, activo: !!e.activo, tope: e.tope == null ? null : e.tope / 100 } : { condicion_iva: 'monotributista', ambiente: 'homologacion', activo: true });
   }, [abierto, e, form]);
   const guardar = async () => {
     const v = await form.validateFields();
     try {
-      const cuerpo = { ...v, cuit: String(v.cuit ?? e?.cuit ?? ''), activo: !e || v.activo ? 1 : 0 };  // el alta no muestra "Activo": nace activo
+      const cuerpo = { ...v, cuit: String(v.cuit ?? e?.cuit ?? ''), activo: !e || v.activo ? 1 : 0, tope: v.tope ? Math.round(v.tope * 100) : null };  // el alta no muestra "Activo": nace activo
       await (e ? enviar(`emisores/${e.id}`, 'PUT', cuerpo) : enviar('emisores', 'POST', cuerpo));
       alCerrar(true);
     } catch (err) {
@@ -98,6 +117,18 @@ function FormEmisor({ e, abierto, alCerrar }: { e?: Emisor; abierto: boolean; al
               ? <Typography.Text type="warning">Al guardar se borra el certificado: el de un ambiente no sirve en el otro.</Typography.Text>
               : 'Homologación es de prueba: las facturas no valen.'}>
               <Radio.Group optionType="button" options={[{ value: 'homologacion', label: 'Homologación' }, { value: 'produccion', label: 'Producción' }]} />
+            </Form.Item>
+          </Col>
+        </Row>
+        <Typography.Text strong>Tope del monotributo</Typography.Text>
+        <Typography.Paragraph type="secondary" style={{ margin: '0 0 8px' }}>
+          El de su categoría, como figura en el portal de Monotributo. Se cambia a mano cuando ARCA actualiza los valores.
+          Lo facturado se cuenta desde el 01/01, igual que el portal; solo avisa, nunca impide facturar.
+        </Typography.Paragraph>
+        <Row gutter={12}>
+          <Col span={12}>
+            <Form.Item label="Tope anual" name="tope" rules={[{ type: 'number', min: 0.01, message: 'Mayor que 0' }]} extra="Vacío: sin tope ni barra.">
+              <InputNumber {...entradaPlata} prefix="$" style={{ width: '100%' }} />
             </Form.Item>
           </Col>
         </Row>
@@ -210,6 +241,10 @@ export function Emisores() {
         { title: 'Punto de venta', dataIndex: 'punto_venta', align: 'right' },
         { title: 'Ambiente', dataIndex: 'ambiente', render: ambiente },
         { title: 'Certificado', key: 'certificado', render: (_: unknown, e) => <EstadoCertificado e={e} /> },
+        {
+          title: `Facturado en ${hoy().slice(0, 4)}`, key: 'tope', render: (_: unknown, e) => (e.ambiente === 'produccion'
+            ? <BarraTope facturado={e.facturado_anio} tope={e.tope} /> : <Typography.Text type="secondary">— (homologación)</Typography.Text>),
+        },
         {
           title: '', key: 'acciones', render: (_: unknown, e) => (
             <Space>

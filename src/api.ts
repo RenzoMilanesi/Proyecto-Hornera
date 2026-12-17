@@ -88,6 +88,10 @@ export const fecha = (iso: string) => iso.slice(0, 10).split('-').reverse().join
 export const fechaHora = (v: string) => new Date(v).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' });
 // Hoy en ISO, hora local (no UTC).
 export const hoy = () => new Date().toLocaleDateString('sv-SE');
+
+/** Cómo va lo facturado contra el tope del monotributo (plan 093): amarillo desde el 80 %, rojo al pasarlo. */
+export const nivelTope = (facturado: number, tope: number | null) =>
+  !tope ? null : facturado > tope ? 'pasa' as const : facturado >= tope * 0.8 ? 'cerca' as const : 'ok' as const;
 // Hoy si es del mes elegido; si no, el día 1 de ese mes (no proponer una fecha de otro mes).
 export const fechaPorDefecto = (mes: string) => (hoy().startsWith(mes) ? hoy() : `${mes}-01`);
 

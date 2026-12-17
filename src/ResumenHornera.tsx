@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import { Alert, Card, Col, Descriptions, Empty, Row, Select, Space, Statistic, Table, Tag, theme, Typography } from 'antd';
 import { mesVisto } from './Asistente.tsx';
 import type { evolucion, resumenHornera } from '../server/resumen.ts';
-import { get, pesos } from './api.ts';
+import { fecha, get, hoy, pesos } from './api.ts';
+import { BarraTope } from './Emisores.tsx';
 import { NOMBRES } from './GastosAjenos.tsx';
 
 type Datos = ReturnType<typeof resumenHornera>;
@@ -152,13 +153,14 @@ export function ResumenHornera() {
       <Card size="small" title="Facturado por emisor">
         <Typography.Paragraph type="secondary">
           Lo emitido desde la app y lo importado de Mis Comprobantes, sin contar dos veces; las notas de crédito restan.
-          Los 12 meses son hasta el mes elegido: es lo que mira el tope del monotributo.
+          El año va del 01/01 a hoy, como el panel del portal de Monotributo: la barra se pone amarilla desde el 80 % del tope
+          y roja al pasarlo. El tope se carga en Emisores.
         </Typography.Paragraph>
-        {datos?.facturado.length === 0 ? <Empty description="Sin facturas en los últimos 12 meses" /> : (
+        {datos?.facturado.length === 0 ? <Empty description="Ningún emisor en producción" /> : (
           <Table rowKey="emisor" size="small" pagination={false} loading={!datos && !error} dataSource={datos?.facturado} columns={[
             { title: 'Emisor', dataIndex: 'emisor' },
             { title: `En ${mes ?? 'el mes'}`, dataIndex: 'mes', ...derecha, render: (v: number) => pesos(v) },
-            { title: 'Últimos 12 meses', dataIndex: 'doce', ...derecha, render: (v: number) => pesos(v) },
+            { title: `En ${hoy().slice(0, 4)} (al ${fecha(hoy())})`, key: 'anio', render: (_: unknown, f) => <BarraTope facturado={f.anio} tope={f.tope} /> },
           ]} />
         )}
       </Card>
