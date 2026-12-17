@@ -90,8 +90,10 @@ test('resumen de Hornera: conceptos, personales aparte, lo que falta pagar, disp
     INSERT INTO concepto(nombre) VALUES ('Limpieza'), ('Monotributo');
     INSERT INTO emisor(nombre, razon_social, cuit, condicion_iva, punto_venta) VALUES ('Emisor Uno', 'Emisor Uno SRL', '20111111112', 'monotributista', 2);
     -- sin facturas: uno de baja y uno de homologación no aparecen
-    INSERT INTO emisor(nombre, razon_social, cuit, condicion_iva, punto_venta, ambiente, activo) VALUES
-      ('De Baja', 'De Baja SRL', '27222222228', 'monotributista', 2, 'produccion', 0), ('Prueba', 'Prueba SRL', '20333333331', 'monotributista', 2, 'homologacion', 1);`);
+    INSERT INTO emisor(nombre, razon_social, cuit, condicion_iva, punto_venta, ambiente, activo, tope) VALUES
+      ('De Baja', 'De Baja SRL', '27222222228', 'monotributista', 2, 'produccion', 0, NULL), ('Prueba', 'Prueba SRL', '20333333331', 'monotributista', 2, 'homologacion', 1, NULL),
+      -- uno activo de producción sin facturas sí aparece, con su tope
+      ('Sin Facturas', 'Sin Facturas SRL', '20444444442', 'monotributista', 2, 'produccion', 1, 5000000);`);
   const marzo = periodo(db, '2026-03', '2026-03-01', '2026-04-01', 'abierto').id;
   const abril = periodo(db, '2026-04', '2026-04-01', '2026-05-01', 'abierto').id;
   liquidacion(db, marzo, 1, 20, 10000000, 1000000, -2000000);
@@ -125,7 +127,8 @@ test('resumen de Hornera: conceptos, personales aparte, lo que falta pagar, disp
   assert.equal(h.pendiente.mes_propietarios, '2026-03');
   // Banco: 50.000 − 4.000 − 1.000 − 500 − 200 = 44.300; menos 6.000 a propietarios y 700 de limpieza
   assert.deepEqual(h.disponible, { ars: 4430000 - 600000 - 70000, usd: 0 });
-  assert.deepEqual(h.facturado.map((f) => ({ ...f })), [{ emisor: 'Emisor Uno', tope: null, mes: 80000, anio: 100000 }]);
+  assert.deepEqual(h.facturado.map((f) => ({ ...f })), [{ emisor: 'Emisor Uno', tope: null, mes: 80000, anio: 100000 },
+    { emisor: 'Sin Facturas', tope: 5000000, mes: 0, anio: 0 }]);
 });
 
 test('métricas: la estadía del propietario no es noche vendida ni a la venta', () => {
