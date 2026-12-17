@@ -46,23 +46,25 @@ export function leerCertificado(certPem: string) {
 
 // Lo facturado en ARCA por emisor: lo emitido desde la app más lo importado de Mis Comprobantes que no es de la app.
 // ponytail: NC A, B y C (3, 8, 13) restan; si algún emisor usa factura de crédito electrónica, sumar 203/208/213.
+// emitido: el día en que se hizo. Lo de la app puede llevar la fecha del pago (hasta 10 días antes); lo de ARCA, su fecha.
 export const SQL_FACTURADO = `
-  SELECT emisor_id, fecha, CASE WHEN cbte_tipo IN (3, 8, 13) THEN -importe ELSE importe END AS importe
+  SELECT emisor_id, fecha, CASE WHEN cbte_tipo IN (3, 8, 13) THEN -importe ELSE importe END AS importe, substr(creado_en, 1, 10) AS emitido
   FROM comprobante WHERE estado = 'aprobado' AND ambiente = 'produccion'
   UNION ALL
-  SELECT ca.emisor_id, ca.fecha, CASE WHEN ca.cbte_tipo IN (3, 8, 13) THEN -ABS(ca.importe) ELSE ca.importe END
+  SELECT ca.emisor_id, ca.fecha, CASE WHEN ca.cbte_tipo IN (3, 8, 13) THEN -ABS(ca.importe) ELSE ca.importe END, ca.fecha
   FROM comprobante_arca ca WHERE NOT ${SQL_DE_HORNERA}`;
 
 /**
  * Lo facturado por cada emisor en el año calendario (como el panel del portal de Monotributo; plan 093).
- * Con lo facturado según ARCA cargado a mano en ese año: eso más lo de después de ese día (lo de antes ya está adentro).
+ * Con lo facturado según ARCA cargado a mano en ese año: eso más lo emitido después de ese día (lo de antes ya está adentro;
+ * una factura de la app hecha después pero con la fecha de un pago anterior no estaba en el panel, así que suma).
  */
 export function facturadoDelAnio(db: DatabaseSync, anio: string) {
   const filas = db.prepare(`
     SELECT e.id AS emisor_id, COALESCE(e.inicial, 0) + COALESCE(SUM(f.importe), 0) AS n
     FROM (SELECT id, CASE WHEN substr(facturado_al, 1, 4) = :anio THEN facturado_inicial END AS inicial,
                  CASE WHEN substr(facturado_al, 1, 4) = :anio THEN facturado_al ELSE '' END AS al FROM emisor) e
-    LEFT JOIN (${SQL_FACTURADO}) f ON f.emisor_id = e.id AND substr(f.fecha, 1, 4) = :anio AND f.fecha > e.al
+    LEFT JOIN (${SQL_FACTURADO}) f ON f.emisor_id = e.id AND substr(f.fecha, 1, 4) = :anio AND f.emitido > e.al
     GROUP BY e.id`).all({ anio }) as { emisor_id: number; n: number }[];
   return new Map(filas.map((f) => [f.emisor_id, f.n]));
 }

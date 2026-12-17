@@ -142,7 +142,7 @@ function FormEmisor({ e, abierto, alCerrar }: { e?: Emisor; abierto: boolean; al
             </Form.Item>
           </Col>
           <Col span={12}>
-            <Form.Item label="Al día" name="facturado_al" extra="La barra le suma lo facturado después. En año nuevo deja de contar.">
+            <Form.Item label="Al día" name="facturado_al" extra="La última fecha del panel. La barra le suma lo emitido después; en año nuevo deja de contar.">
               <Input type="date" max={hoy()} style={{ width: '100%' }} />
             </Form.Item>
           </Col>

@@ -227,13 +227,14 @@ test('lo facturado según ARCA: va con su fecha, cuenta lo de después de ese d�
     db.exec('PRAGMA foreign_keys = OFF');
     const cbte = db.prepare(`INSERT INTO comprobante(periodo_id, depto_id, propietario_id, movimiento_id, emisor_id, cbte_tipo, punto_venta,
       numero, cae, cae_vencimiento, fecha, serv_desde, serv_hasta, importe, receptor_json, estado, ambiente, creado_en)
-      VALUES (1, 1, 1, 1, ?, 11, 3, ?, 'x', '2026-01-01', ?, '2026-01-01', '2026-01-31', ?, '{}', 'aprobado', 'produccion', 'x')`);
-    cbte.run(id, 1, '2026-02-10', 100000);
-    cbte.run(id, 2, '2026-03-01', 300);
-    cbte.run(id, 3, '2026-03-02', 20000);
-    cbte.run(id, 4, '2027-01-05', 40000);
+      VALUES (1, 1, 1, 1, ?, 11, 3, ?, 'x', '2026-01-01', ?, '2026-01-01', '2026-01-31', ?, '{}', 'aprobado', 'produccion', ? || 'T12:00:00-03:00')`);
+    for (const [n, f, imp] of [[1, '2026-02-10', 100000], [2, '2026-03-01', 300], [3, '2026-03-02', 20000], [4, '2027-01-05', 40000]] as const) cbte.run(id, n, f, imp, f);
     db.exec('PRAGMA foreign_keys = ON');
     assert.deepEqual([...facturadoDelAnio(db, '2026')], [[id, 520000]]);
+    // Emitida después de la carga con la fecha de un pago anterior (la app fecha hasta 10 días antes): no estaba en el panel.
+    db.prepare(`UPDATE comprobante SET creado_en = '2026-03-05T10:00:00-03:00' WHERE numero = 2`).run();
+    assert.deepEqual([...facturadoDelAnio(db, '2026')], [[id, 520300]]);
+    db.prepare(`UPDATE comprobante SET creado_en = '2026-03-01T12:00:00-03:00' WHERE numero = 2`).run();
     assert.deepEqual([...facturadoDelAnio(db, '2027')], [[id, 40000]]);
     assert.equal((await llamar(base, 'PUT', `emisores/${id}`, { ...EMISOR, facturado_inicial: null, facturado_al: null })).status, 200);
     assert.deepEqual([...facturadoDelAnio(db, '2026')], [[id, 120300]]);
