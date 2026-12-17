@@ -123,6 +123,12 @@ assert.equal(db.prepare(`SELECT ambiente FROM emisor`).get().ambiente, 'homologa
 falla(`UPDATE emisor SET tope = 0`, 'CHECK');
 run(`UPDATE emisor SET tope = 4515165941`);
 run(`UPDATE emisor SET tope = NULL`);
+falla(`UPDATE emisor SET facturado_inicial = 100`, 'CHECK');             // sin su fecha
+falla(`UPDATE emisor SET facturado_al = '2026-12-16'`, 'CHECK');         // sin el importe
+falla(`UPDATE emisor SET facturado_inicial = 100, facturado_al = '16/12/2026'`, 'CHECK');
+falla(`UPDATE emisor SET facturado_inicial = -1, facturado_al = '2026-12-16'`, 'CHECK');
+run(`UPDATE emisor SET facturado_inicial = 1857898908, facturado_al = '2026-12-16'`);
+run(`UPDATE emisor SET facturado_inicial = NULL, facturado_al = NULL`);
 
 // Comprobante: aprobado con número y CAE; rechazado sin ellos; número único por emisor y tipo
 const cbte = (estado, numero, cae, tipo = 11, asociado = 'NULL') => `INSERT INTO comprobante(periodo_id, depto_id, propietario_id, movimiento_id,

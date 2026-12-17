@@ -520,6 +520,9 @@ LEFT JOIN (SELECT cuenta_id, MIN(fecha) AS desde FROM movimiento
    CREATE INDEX ix_adjunto_mov_movimiento ON adjunto_movimiento(movimiento_id);`,
   // 32 → 33: tope del monotributo por emisor (plan 093).
   `ALTER TABLE emisor ADD COLUMN tope INTEGER CHECK (tope IS NULL OR tope > 0);`,
+  // 33 → 34: lo facturado según ARCA al cargar el tope (lo que la app no tiene).
+  `ALTER TABLE emisor ADD COLUMN facturado_inicial INTEGER CHECK (facturado_inicial IS NULL OR facturado_inicial >= 0);
+   ALTER TABLE emisor ADD COLUMN facturado_al TEXT CHECK ((facturado_al IS NULL) = (facturado_inicial IS NULL) AND (facturado_al IS NULL OR date(facturado_al) IS facturado_al));`,
 ];
 export const VERSION_ESQUEMA = MIGRACIONES.length + 1;
 

@@ -258,7 +258,7 @@ test('una base del esquema 1 migrada queda igual que una base nueva', (t) => {
     .replace(/despues_json TEXT,\s*\r?\n\s*con_ia .*\r?\n/, 'despues_json TEXT\n')
     .replace(/^\s*comision_pct\s+REAL .*-- estimada.*\r?\n/m, '') // 23 → 24 (y rehace v_pago_liquidable)
     .replace(/CREATE VIEW v_pago_liquidable AS[\s\S]*?\) x;/, '')
-    .replace(/,\s*\n\s*tope\s+INTEGER CHECK .*/, '') // 32 → 33
+    .replace(/,\s*\n\s*tope\s+INTEGER CHECK [^]*?(?=\n\) STRICT;)/, '') // 32 → 33 y 33 → 34
     .replace(/saldo_final_ars\s+INTEGER NOT NULL,\s*\r?\n\s*saldo_final_usd\s+INTEGER NOT NULL,/, 'saldo_final INTEGER NOT NULL,');
   assert.notEqual(v1, actual);
   const ruta = join(temporal(t), 'v1.db');
@@ -630,7 +630,7 @@ test('migración 31 → 32: el comprobante de cada movimiento sigue ligado y los
   vieja.exec(readFileSync(new URL('../schema.sql', import.meta.url), 'utf8')
     .replace(/CREATE TABLE adjunto_movimiento \([^;]*;|CREATE INDEX ix_adjunto_mov_[^;]*;/g, '')
     .replace(/(\n\s*bytes\s+INTEGER NOT NULL,)/, '$1\n    movimiento_id INTEGER REFERENCES movimiento(id) ON DELETE SET NULL,')
-    .replace(/,\s*\n\s*tope\s+INTEGER CHECK .*/, '') // 32 → 33
+    .replace(/,\s*\n\s*tope\s+INTEGER CHECK [^]*?(?=\n\) STRICT;)/, '') // 32 → 33 y 33 → 34
     + `CREATE INDEX ix_adjunto_movimiento ON adjunto(movimiento_id);
     INSERT INTO periodo(mes, fecha_inicio, fecha_cierre_reservas, fecha_corte_gastos, fecha_pago, costo_hora_limpieza, servicio_limpieza,
       servicio_lavanderia, prestamo_blanqueria, gestion_operativa, mantenimiento, tarifa_base, adicional_huesped, cargo_tramo_1, cargo_tramo_2, cm_fee_usd)
@@ -660,7 +660,7 @@ test('migración 21 → 22: los sellos pasan a ISO con offset y los UTC a hora l
     .replace(/^\s*(-- 1 = sus gastos de depto van a Costos|es_costo |-- Gasto que va a Costos|-- Marcar un concepto después).*\r?\n/gm, '') // 30 → 31
     .replace(/CREATE TRIGGER tr_mov_es_costo_[\s\S]*?END;/g, '')
     .replace(/CREATE VIEW v_pago_liquidable AS[\s\S]*?\) x;/, '')
-    .replace(/,\s*\n\s*tope\s+INTEGER CHECK .*/, '')); // 32 → 33
+    .replace(/,\s*\n\s*tope\s+INTEGER CHECK [^]*?(?=\n\) STRICT;)/, '')); // 32 → 33 y 33 → 34
   vieja.exec(`
     INSERT INTO periodo(mes, fecha_inicio, fecha_cierre_reservas, fecha_corte_gastos, fecha_pago, costo_hora_limpieza, servicio_limpieza,
       servicio_lavanderia, prestamo_blanqueria, gestion_operativa, mantenimiento, tarifa_base, adicional_huesped, cargo_tramo_1, cargo_tramo_2, cm_fee_usd)

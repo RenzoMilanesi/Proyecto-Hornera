@@ -211,3 +211,31 @@ test('tope del monotributo: se guarda en centavos, vacío lo borra y lo inválid
     assert.equal((await llamar(base, 'GET', 'emisores')).body[0].tope, null);
   });
 });
+
+test('lo facturado según ARCA: va con su fecha, cuenta lo de después de ese día y no pasa al año siguiente', async () => {
+  const db = abrirDb(':memory:');
+  await conApi(db, async (base) => {
+    for (const [cuerpo, error] of [
+      [{ facturado_inicial: 500000 }, /los dos o ninguno/], [{ facturado_al: '2026-03-01' }, /los dos o ninguno/],
+      [{ facturado_inicial: -1, facturado_al: '2026-03-01' }, /importe de 0 o más/],
+      [{ facturado_inicial: 500000, facturado_al: '2999-01-01' }, /inválida o futura/], [{ facturado_inicial: 500000, facturado_al: '01/03/2026' }, /inválida o futura/],
+    ] as const) {
+      assert.match((await llamar(base, 'POST', 'emisores', { ...EMISOR, ...cuerpo })).body.error, error);
+    }
+    const { body: { id } } = await llamar(base, 'POST', 'emisores', { ...EMISOR, facturado_inicial: 500000, facturado_al: '2026-03-01' });
+    // Hasta el 01/03 inclusive ya está en lo de ARCA; solo suma lo de después.
+    db.exec('PRAGMA foreign_keys = OFF');
+    const cbte = db.prepare(`INSERT INTO comprobante(periodo_id, depto_id, propietario_id, movimiento_id, emisor_id, cbte_tipo, punto_venta,
+      numero, cae, cae_vencimiento, fecha, serv_desde, serv_hasta, importe, receptor_json, estado, ambiente, creado_en)
+      VALUES (1, 1, 1, 1, ?, 11, 3, ?, 'x', '2026-01-01', ?, '2026-01-01', '2026-01-31', ?, '{}', 'aprobado', 'produccion', 'x')`);
+    cbte.run(id, 1, '2026-02-10', 100000);
+    cbte.run(id, 2, '2026-03-01', 300);
+    cbte.run(id, 3, '2026-03-02', 20000);
+    cbte.run(id, 4, '2027-01-05', 40000);
+    db.exec('PRAGMA foreign_keys = ON');
+    assert.deepEqual([...facturadoDelAnio(db, '2026')], [[id, 520000]]);
+    assert.deepEqual([...facturadoDelAnio(db, '2027')], [[id, 40000]]);
+    assert.equal((await llamar(base, 'PUT', `emisores/${id}`, { ...EMISOR, facturado_inicial: null, facturado_al: null })).status, 200);
+    assert.deepEqual([...facturadoDelAnio(db, '2026')], [[id, 120300]]);
+  });
+});

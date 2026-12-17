@@ -64,7 +64,7 @@ const CAMPOS: Record<string, string> = {
   cbu: 'CBU/CVU', mails: 'Mails', saldado_fuera: 'Saldado el', direccion: 'Dirección', razon_social: 'Razón social', doc_nro: 'Documento', condicion_iva: 'Condición IVA',
   precio_hora: 'Precio por hora', plus_json: 'Plus', 'limpieza.plus': 'Reglas del plus', ajuste_nota: 'Nota del ajuste',
   movimiento_id: 'Pago', porOperaria: 'Por chica', operaria: 'Chica', adjunto_id: 'Comprobante n.º', adjuntos: 'Comprobantes n.º',
-  tope: 'Tope del monotributo',
+  tope: 'Tope del monotributo', facturado_inicial: 'Facturado según ARCA', facturado_al: 'Facturado según ARCA al',
 };
 // En altas e importaciones no se muestra el mes (ya está en el filtro de la pantalla).
 const SIN_MOSTRAR = new Set(['mes', 'periodo_id']);
@@ -74,7 +74,7 @@ const vacio = (v: unknown) => v === null || v === undefined || v === '' || v ===
 
 const plata = (c: number, usd: boolean) =>
   `${usd ? 'US$' : '$'} ${(c / 100).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const PLATA = /importe|ajuste|tarifa|costo|servicio|cargo|adicional|prestamo|gestion|mantenimiento|cm_fee|precio|^total$|^tope$/;
+const PLATA = /importe|ajuste|tarifa|costo|servicio|cargo|adicional|prestamo|gestion|mantenimiento|cm_fee|precio|^total$|^tope$|^facturado_inicial$/;
 const etiqueta = (k: string) => CAMPOS[k] ?? (k.charAt(0).toUpperCase() + k.slice(1)).replaceAll('_', ' ');
 
 type Nombres = Record<string, Map<number, string>>;

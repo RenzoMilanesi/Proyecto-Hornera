@@ -129,6 +129,10 @@ test('resumen de Hornera: conceptos, personales aparte, lo que falta pagar, disp
   assert.deepEqual(h.disponible, { ars: 4430000 - 600000 - 70000, usd: 0 });
   assert.deepEqual(h.facturado.map((f) => ({ ...f })), [{ emisor: 'Emisor Uno', tope: null, mes: 80000, anio: 100000 },
     { emisor: 'Sin Facturas', tope: 5000000, mes: 0, anio: 0 }]);
+  // Lo facturado según ARCA cargado a mano cuenta en el año de su fecha, no en el mes; otro año, no.
+  db.exec(`UPDATE emisor SET facturado_inicial = 7000, facturado_al = '2026-03-31' WHERE nombre = 'Sin Facturas'`);
+  assert.deepEqual(resumenHornera(db, '2026-04', '2026-04-23').facturado.at(-1), { emisor: 'Sin Facturas', tope: 5000000, mes: 0, anio: 7000 });
+  assert.equal(resumenHornera(db, '2026-04', '2027-01-02').facturado.find((f) => f.emisor === 'Sin Facturas')?.anio, 0);
 });
 
 test('métricas: la estadía del propietario no es noche vendida ni a la venta', () => {

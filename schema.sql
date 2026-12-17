@@ -651,7 +651,11 @@ CREATE TABLE emisor (
     ambiente           TEXT    NOT NULL DEFAULT 'homologacion' CHECK (ambiente IN ('homologacion','produccion')),
     cert_pem           TEXT,                       -- público (NULL = falta cargar el certificado)
     activo             INTEGER NOT NULL DEFAULT 1 CHECK (activo IN (0,1)),
-    tope               INTEGER CHECK (tope IS NULL OR tope > 0)  -- centavos: el de su categoría del monotributo (plan 093)
+    tope               INTEGER CHECK (tope IS NULL OR tope > 0),  -- centavos: el de su categoría del monotributo (plan 093)
+    -- Lo facturado en el año según el panel de ARCA al día facturado_al, para lo que la app no tiene: la barra del tope
+    -- suma eso y lo de después de ese día. El año siguiente ya no cuenta (sin punto y coma en estos comentarios: los tests de migración cortan la tabla en el primero).
+    facturado_inicial  INTEGER CHECK (facturado_inicial IS NULL OR facturado_inicial >= 0),  -- centavos
+    facturado_al       TEXT    CHECK ((facturado_al IS NULL) = (facturado_inicial IS NULL) AND (facturado_al IS NULL OR date(facturado_al) IS facturado_al))
 ) STRICT;
 
 -- Una fila por INTENTO de facturar, aprobado o rechazado (los rechazos quedan para

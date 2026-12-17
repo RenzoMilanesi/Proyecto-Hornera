@@ -210,7 +210,10 @@ Lo hace cada uno con su clave fiscal; el detalle está en el manual del certific
    sigue habilitado.
 4. **Facturar pagos del mes** con ese emisor: abajo, "Tope del monotributo" con todo el lote sumado; destildar filas baja la barra.
 5. Resumen Hornera → **Facturado por emisor**: el mes elegido y la barra del año a hoy (no cambia al cambiar de mes).
-6. Un emisor en homologación no tiene barra (dice "homologación") y sus facturas de prueba no suman.
+6. Emisores → **Editar** → **Facturado según ARCA** con el "Monto facturado" del portal y **Al día** con su fecha → Guardar:
+   la barra da ese importe (más lo facturado después de ese día). Cargar solo uno de los dos da error. En Herramientas →
+   Auditoría queda "Facturado según ARCA: … → $ …".
+7. Un emisor en homologación no tiene barra (dice "homologación") y sus facturas de prueba no suman.
 
 ### Mandar las liquidaciones por mail (plan 084)
 Antes, una vez: en la cuenta de Gmail de la oficina activar la **verificación en dos pasos** y crear una

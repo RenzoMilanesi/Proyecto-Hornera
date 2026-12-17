@@ -19,6 +19,7 @@ export interface Emisor {
   condicion_iva: 'monotributista' | 'responsable_inscripto' | 'exento'; punto_venta: number;
   domicilio: string | null; ingresos_brutos: string | null; inicio_actividades: string | null;
   ambiente: Ambiente; cert_pem: string | null; activo: number; tope: number | null;
+  facturado_inicial: number | null; facturado_al: string | null;
 }
 
 const CONDICIONES = ['monotributista', 'responsable_inscripto', 'exento'];
@@ -52,10 +53,17 @@ export const SQL_FACTURADO = `
   SELECT ca.emisor_id, ca.fecha, CASE WHEN ca.cbte_tipo IN (3, 8, 13) THEN -ABS(ca.importe) ELSE ca.importe END
   FROM comprobante_arca ca WHERE NOT ${SQL_DE_HORNERA}`;
 
-/** Lo facturado por cada emisor en el año calendario (como el panel del portal de Monotributo; plan 093). */
+/**
+ * Lo facturado por cada emisor en el año calendario (como el panel del portal de Monotributo; plan 093).
+ * Con lo facturado según ARCA cargado a mano en ese año: eso más lo de después de ese día (lo de antes ya está adentro).
+ */
 export function facturadoDelAnio(db: DatabaseSync, anio: string) {
-  const filas = db.prepare(`SELECT emisor_id, SUM(importe) AS n FROM (${SQL_FACTURADO}) WHERE substr(fecha, 1, 4) = ? GROUP BY emisor_id`)
-    .all(anio) as { emisor_id: number; n: number }[];
+  const filas = db.prepare(`
+    SELECT e.id AS emisor_id, COALESCE(e.inicial, 0) + COALESCE(SUM(f.importe), 0) AS n
+    FROM (SELECT id, CASE WHEN substr(facturado_al, 1, 4) = :anio THEN facturado_inicial END AS inicial,
+                 CASE WHEN substr(facturado_al, 1, 4) = :anio THEN facturado_al ELSE '' END AS al FROM emisor) e
+    LEFT JOIN (${SQL_FACTURADO}) f ON f.emisor_id = e.id AND substr(f.fecha, 1, 4) = :anio AND f.fecha > e.al
+    GROUP BY e.id`).all({ anio }) as { emisor_id: number; n: number }[];
   return new Map(filas.map((f) => [f.emisor_id, f.n]));
 }
 
@@ -74,6 +82,7 @@ function validarEmisor(cuerpo: unknown) {
     condicion_iva: b.condicion_iva as string, punto_venta: b.punto_venta as number,
     domicilio: texto(b.domicilio), ingresos_brutos: texto(b.ingresos_brutos), inicio_actividades: texto(b.inicio_actividades),
     ambiente: b.ambiente as string, activo: b.activo === 0 ? 0 : 1, tope: (b.tope ?? null) as number | null,
+    facturado_inicial: (b.facturado_inicial ?? null) as number | null, facturado_al: texto(b.facturado_al),
   };
   if (!e.nombre || !e.razon_social) throw new Error('Faltan el nombre o la razón social.');
   if (!validarCuit(e.cuit)) throw new Error('El CUIT no es válido: son 11 dígitos y el dígito verificador no cierra.');
@@ -81,6 +90,9 @@ function validarEmisor(cuerpo: unknown) {
   if (!Number.isInteger(e.punto_venta) || e.punto_venta < 1 || e.punto_venta > 99999) throw new Error('El punto de venta es un número entre 1 y 99999.');
   if (!AMBIENTES.includes(e.ambiente)) throw new Error('El ambiente es homologación o producción.');
   if (e.tope !== null && !(Number.isInteger(e.tope) && e.tope > 0)) throw new Error('El tope es un importe mayor que 0.');
+  if ((e.facturado_inicial === null) !== (e.facturado_al === null)) throw new Error('Lo facturado según ARCA va con la fecha del panel: los dos o ninguno.');
+  if (e.facturado_inicial !== null && !(Number.isInteger(e.facturado_inicial) && e.facturado_inicial >= 0)) throw new Error('Lo facturado según ARCA es un importe de 0 o más.');
+  if (e.facturado_al && !(/^\d{4}-\d{2}-\d{2}$/.test(e.facturado_al) && e.facturado_al <= hoyLocal())) throw new Error('La fecha de lo facturado según ARCA es inválida o futura.');
   if (e.inicio_actividades && !/^\d{4}-\d{2}-\d{2}$/.test(e.inicio_actividades)) throw new Error('Inicio de actividades inválido.');
   return e;
 }
@@ -89,8 +101,8 @@ export function crearEmisor(db: DatabaseSync, cuerpo: unknown) {
   const e = validarEmisor(cuerpo);
   if (db.prepare('SELECT 1 FROM emisor WHERE cuit = ?').get(e.cuit)) throw new Error(`Ya hay un emisor con el CUIT ${e.cuit}.`);
   const id = Number(db.prepare(`INSERT INTO emisor(nombre, razon_social, cuit, condicion_iva, punto_venta, domicilio, ingresos_brutos,
-      inicio_actividades, ambiente, activo, tope) VALUES (:nombre, :razon_social, :cuit, :condicion_iva, :punto_venta, :domicilio,
-      :ingresos_brutos, :inicio_actividades, :ambiente, :activo, :tope)`).run(e).lastInsertRowid);
+      inicio_actividades, ambiente, activo, tope, facturado_inicial, facturado_al) VALUES (:nombre, :razon_social, :cuit, :condicion_iva,
+      :punto_venta, :domicilio, :ingresos_brutos, :inicio_actividades, :ambiente, :activo, :tope, :facturado_inicial, :facturado_al)`).run(e).lastInsertRowid);
   auditar(db, 'emisor', id, 'alta', null, e);
   return { id };
 }
@@ -107,7 +119,8 @@ export function editarEmisor(db: DatabaseSync, id: number, cuerpo: unknown) {
   const { cuit: _cuit, ...campos } = e;
   db.prepare(`UPDATE emisor SET nombre = :nombre, razon_social = :razon_social, condicion_iva = :condicion_iva,
       punto_venta = :punto_venta, domicilio = :domicilio, ingresos_brutos = :ingresos_brutos,
-      inicio_actividades = :inicio_actividades, ambiente = :ambiente, activo = :activo, tope = :tope, cert_pem = :cert_pem WHERE id = :id`)
+      inicio_actividades = :inicio_actividades, ambiente = :ambiente, activo = :activo, tope = :tope,
+      facturado_inicial = :facturado_inicial, facturado_al = :facturado_al, cert_pem = :cert_pem WHERE id = :id`)
     .run({ ...campos, cert_pem: certPem, id });
   const { cert_pem: _a, ...sinCert } = antes;
   auditar(db, 'emisor', id, 'modificacion', { ...sinCert, certificado: !!antes.cert_pem }, { ...e, certificado: !!certPem });

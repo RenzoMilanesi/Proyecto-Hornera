@@ -105,7 +105,9 @@ test('saldado por fuera: con su depto y mes, y sin repetir el contexto', () => {
 test('emisor: el tope del monotributo se lee como plata', () => {
   const db = base();
   db.exec(`INSERT INTO emisor(nombre, razon_social, cuit, condicion_iva, punto_venta) VALUES ('Emisor Uno', 'Emisor Uno SRL', '20111111112', 'monotributista', 2)`);
-  auditar(db, 'emisor', 1, 'modificacion', { tope: null }, { tope: 4515165941 });
+  auditar(db, 'emisor', 1, 'modificacion', { tope: null, facturado_inicial: null, facturado_al: null },
+    { tope: 4515165941, facturado_inicial: 1857898908, facturado_al: '2026-12-16' });
   const [f] = listarAuditoria(db, hoy());
-  assert.deepEqual([f.referencia, f.cambios], ['Emisor Uno', 'Tope del monotributo: — → $ 45.151.659,41']);
+  assert.deepEqual([f.referencia, f.cambios], ['Emisor Uno',
+    'Tope del monotributo: — → $ 45.151.659,41 · Facturado según ARCA: — → $ 18.578.989,08 · Facturado según ARCA al: — → 2026-12-16']);
 });

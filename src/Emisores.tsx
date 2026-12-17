@@ -9,6 +9,7 @@ interface Emisor {
   ambiente: 'homologacion' | 'produccion'; activo: number;
   certificado: { alias: string; vence: string } | null; tiene_clave: boolean;
   tope: number | null; facturado_anio: number;   // centavos; lo facturado desde el 01/01 (plan 093)
+  facturado_inicial: number | null; facturado_al: string | null;   // lo del panel de ARCA a esa fecha, cargado a mano
 }
 
 const CONDICIONES = [
@@ -59,12 +60,13 @@ function FormEmisor({ e, abierto, alCerrar }: { e?: Emisor; abierto: boolean; al
   useEffect(() => {
     if (!abierto) return;
     setError(undefined);
-    form.setFieldsValue(e ? { ...e, activo: !!e.activo, tope: e.tope == null ? null : e.tope / 100 } : { condicion_iva: 'monotributista', ambiente: 'homologacion', activo: true });
+    form.setFieldsValue(e ? { ...e, activo: !!e.activo, tope: e.tope == null ? null : e.tope / 100, facturado_inicial: e.facturado_inicial == null ? null : e.facturado_inicial / 100 } : { condicion_iva: 'monotributista', ambiente: 'homologacion', activo: true });
   }, [abierto, e, form]);
   const guardar = async () => {
     const v = await form.validateFields();
     try {
-      const cuerpo = { ...v, cuit: String(v.cuit ?? e?.cuit ?? ''), activo: !e || v.activo ? 1 : 0, tope: v.tope ? Math.round(v.tope * 100) : null };  // el alta no muestra "Activo": nace activo
+      const cuerpo = { ...v, cuit: String(v.cuit ?? e?.cuit ?? ''), activo: !e || v.activo ? 1 : 0, tope: v.tope ? Math.round(v.tope * 100) : null,
+        facturado_inicial: v.facturado_inicial == null ? null : Math.round(v.facturado_inicial * 100), facturado_al: v.facturado_al || null };  // el alta no muestra "Activo": nace activo
       await (e ? enviar(`emisores/${e.id}`, 'PUT', cuerpo) : enviar('emisores', 'POST', cuerpo));
       alCerrar(true);
     } catch (err) {
@@ -129,6 +131,19 @@ function FormEmisor({ e, abierto, alCerrar }: { e?: Emisor; abierto: boolean; al
           <Col span={12}>
             <Form.Item label="Tope anual" name="tope" rules={[{ type: 'number', min: 0.01, message: 'Mayor que 0' }]} extra="Vacío: sin tope ni barra.">
               <InputNumber {...entradaPlata} prefix="$" style={{ width: '100%' }} />
+            </Form.Item>
+          </Col>
+        </Row>
+        <Row gutter={12}>
+          <Col span={12}>
+            <Form.Item label="Facturado según ARCA" name="facturado_inicial" rules={[{ type: 'number', min: 0, message: '0 o más' }]}
+              extra="El monto facturado del panel, si la app no tiene todo lo de este año.">
+              <InputNumber {...entradaPlata} prefix="$" style={{ width: '100%' }} />
+            </Form.Item>
+          </Col>
+          <Col span={12}>
+            <Form.Item label="Al día" name="facturado_al" extra="La barra le suma lo facturado después. En año nuevo deja de contar.">
+              <Input type="date" max={hoy()} style={{ width: '100%' }} />
             </Form.Item>
           </Col>
         </Row>

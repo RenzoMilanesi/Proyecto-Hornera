@@ -5,7 +5,7 @@ import { liquidacionGuardada, liquidarPeriodo } from './liquidacion/servicio.ts'
 import { listarTransferencias } from './liquidacion/pagos.ts';
 import { listarLiquidaciones } from './limpieza.ts';
 import { vencimientos } from './ficha.ts';
-import { SQL_FACTURADO } from './emisores.ts';
+import { SQL_FACTURADO, facturadoDelAnio } from './emisores.ts';
 import { hoyLocal } from './cotizacion.ts';
 
 export interface KpiDepto {
@@ -147,12 +147,14 @@ export function resumenHornera(db: DatabaseSync, mes: string, hoy = hoyLocal()) 
 
   // En el mes elegido y en el año de hoy (contra el tope del monotributo, plan 093). Los activos de producción
   // aparecen aunque no hayan facturado; uno de homologación o de baja, solo si tiene algo.
-  const facturado = db.prepare(`
-    SELECT e.nombre AS emisor, e.tope, COALESCE(SUM(CASE WHEN substr(f.fecha, 1, 7) = ? THEN f.importe END), 0) AS mes,
-      COALESCE(SUM(CASE WHEN substr(f.fecha, 1, 4) = ? THEN f.importe END), 0) AS anio
-    FROM emisor e LEFT JOIN (${SQL_FACTURADO}) f ON f.emisor_id = e.id
-    GROUP BY e.id HAVING (e.activo AND e.ambiente = 'produccion') OR mes <> 0 OR anio <> 0 ORDER BY e.nombre`)
-    .all(mes, hoy.slice(0, 4)) as { emisor: string; tope: number | null; mes: number; anio: number }[];
+  const anios = facturadoDelAnio(db, hoy.slice(0, 4));
+  const facturado = (db.prepare(`
+    SELECT e.id, e.activo AND e.ambiente = 'produccion' AS vigente, e.nombre AS emisor, e.tope,
+      COALESCE(SUM(CASE WHEN substr(f.fecha, 1, 7) = ? THEN f.importe END), 0) AS mes
+    FROM emisor e LEFT JOIN (${SQL_FACTURADO}) f ON f.emisor_id = e.id GROUP BY e.id ORDER BY e.nombre`)
+    .all(mes) as { id: number; vigente: number; emisor: string; tope: number | null; mes: number }[])
+    .map(({ id, vigente, ...f }) => ({ ...f, anio: anios.get(id) ?? 0, vigente }))
+    .filter((f) => f.vigente || f.mes || f.anio).map(({ vigente: _, ...f }) => f);
 
   return {
     mes, estado, avisos, resultado, conceptos, personales: personales(db, mes),
