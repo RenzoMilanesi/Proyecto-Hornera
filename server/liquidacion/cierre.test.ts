@@ -9,6 +9,7 @@ import { desmarcarSaldadoFuera, excelTransferencias, listarTransferencias, pagar
 import { historial } from './historial.ts';
 import { liquidacionGuardada, liquidarPeriodo } from './servicio.ts';
 import { hojaDepto } from './hoja.ts';
+import { guardarAdjunto } from '../adjuntos.ts';
 import { repartoCuenta } from './motor.ts';
 
 // Abril cerrado (sin liquidaciones) y mayo abierto con una reserva de AAA cobrada por MP.
@@ -87,6 +88,18 @@ test('transferencias: marcar pagado, pagos parciales, el Excel para el banco y l
   assert.equal((db.prepare(`SELECT estado FROM periodo WHERE mes = '2026-05'`).get() as any).estado, 'abierto');
   const acciones = (db.prepare(`SELECT accion FROM auditoria WHERE tabla = 'periodo' ORDER BY id`).all() as any[]).map((a) => a.accion);
   assert.deepEqual(acciones, ['cierre', 'reapertura']);
+});
+
+test('marcar pagado con comprobantes: quedan en el pago; uno que no existe no deja el pago a medias (plan 091)', () => {
+  const db = base();
+  cerrarPeriodo(db, '2026-05');
+  const [t] = listarTransferencias(db, '2026-05');
+  const pdf = guardarAdjunto(db, 'transferencia.pdf', Buffer.from('%PDF-1.4 ficticio'));
+  assert.throws(() => pagarLiquidacion(db, t.liquidacionId, { cuenta_id: 1, fecha: '2026-06-10', importe: 1000, adjuntos: [pdf, 999] }), /No existe el comprobante #999/);
+  assert.equal(listarTransferencias(db, '2026-05')[0].pagos.length, 0);
+  pagarLiquidacion(db, t.liquidacionId, { cuenta_id: 1, fecha: '2026-06-10', importe: 1000, adjuntos: [pdf] });
+  pagarLiquidacion(db, t.liquidacionId, { cuenta_id: 1, fecha: '2026-06-11', importe: 1000 });
+  assert.deepEqual(listarTransferencias(db, '2026-05')[0].pagos.map((p) => p.adjuntos), [[{ id: pdf, nombre: 'transferencia.pdf' }], []]);
 });
 
 test('un mes importado del Excel no se reabre', () => {

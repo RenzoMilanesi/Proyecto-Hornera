@@ -7,6 +7,7 @@ import { auditar } from '../auditoria.ts';
 import { sello } from '../sello.ts';
 import { conceptoId } from '../movimientos.ts';
 import { SQL_FACTURA_VIGENTE } from '../facturacion.ts';
+import { ponerAdjuntos, SQL_ADJUNTOS, type Adjunto } from '../adjuntos.ts';
 
 export interface Transferencia {
   liquidacionId: number;
@@ -26,7 +27,7 @@ export interface Transferencia {
   // Saldado por fuera del sistema (deuda de antes de la app): no queda pendiente ni pasa al mes siguiente.
   saldadoFuera: { fecha: string; nota: string | null } | null;
   // Los vigentes y los anulados cuya factura sigue vigente (falta la NC): esos no suman a "pagado".
-  pagos: { id: number; fecha: string; importe: number; cuenta: string | null; anulado?: boolean; factura?: FacturaDePago | null; externa?: FacturaExterna | null }[];
+  pagos: { id: number; fecha: string; importe: number; cuenta: string | null; anulado?: boolean; factura?: FacturaDePago | null; externa?: FacturaExterna | null; adjuntos: Adjunto[] }[];
 }
 
 // Factura hecha por fuera de Hornera (Comprobantes en Línea) y vinculada al pago (plan 036).
@@ -56,7 +57,8 @@ export function listarTransferencias(db: DatabaseSync, mes: string): Transferenc
        FROM comprobante c JOIN emisor e ON e.id = c.emisor_id WHERE c.movimiento_id = m.id AND c.asociado_id IS NULL
        ORDER BY c.ambiente = 'produccion' DESC, c.estado = 'aprobado' DESC, c.id DESC LIMIT 1) AS factura,
       (SELECT json_object('id', ca.id, 'punto_venta', ca.punto_venta, 'numero', ca.numero, 'importe', ca.importe, 'emisor', e.nombre)
-       FROM comprobante_arca ca JOIN emisor e ON e.id = ca.emisor_id WHERE ca.movimiento_id = m.id) AS externa
+       FROM comprobante_arca ca JOIN emisor e ON e.id = ca.emisor_id WHERE ca.movimiento_id = m.id) AS externa,
+      ${SQL_ADJUNTOS} AS adjuntos
     FROM movimiento m LEFT JOIN cuenta cu ON cu.id = m.cuenta_id
     WHERE m.periodo_id = ? AND m.depto_id = ? AND m.tipo = 'liquidacion'
       AND (m.estado = 'vigente' OR EXISTS (SELECT 1 FROM comprobante c WHERE c.movimiento_id = m.id AND ${SQL_FACTURA_VIGENTE}))
@@ -65,7 +67,7 @@ export function listarTransferencias(db: DatabaseSync, mes: string): Transferenc
     const usd = f.moneda === 'USD';
     const pagos = (pagosDe.all(f.periodo_id, f.depto_id) as any[])
       .map((m) => ({ id: m.id, fecha: m.fecha, importe: -(usd ? m.importe_usd : m.importe_ars), cuenta: m.cuenta,
-        ...(m.anulado ? { anulado: true } : {}), factura: m.factura && JSON.parse(m.factura), externa: m.externa && JSON.parse(m.externa) }));
+        ...(m.anulado ? { anulado: true } : {}), factura: m.factura && JSON.parse(m.factura), externa: m.externa && JSON.parse(m.externa), adjuntos: JSON.parse(m.adjuntos) }));
     const saldo = usd ? f.saldo_final_usd : f.saldo_final_ars;
     const pagado = pagos.reduce((s, x) => s + (x.anulado ? 0 : x.importe), 0);
     return {
@@ -140,7 +142,7 @@ export function saldarFueraHasta(db: DatabaseSync, mes: string, d: DatosSaldado)
   return n;
 }
 
-export interface DatosPago { cuenta_id: number | null; fecha: string; importe: number; detalle?: string | null }
+export interface DatosPago { cuenta_id: number | null; fecha: string; importe: number; detalle?: string | null; adjuntos?: number[] }
 
 export function pagarLiquidacion(db: DatabaseSync, liquidacionId: number, d: DatosPago): number {
   const l = db.prepare(`
@@ -171,6 +173,7 @@ export function pagarLiquidacion(db: DatabaseSync, liquidacionId: number, d: Dat
       t.moneda === 'ARS' ? -d.importe : 0, t.moneda === 'USD' ? -d.importe : 0, d.cuenta_id ?? null,
       sello(),
     ).lastInsertRowid);
+    if (d.adjuntos?.length) ponerAdjuntos(db, id, d.adjuntos); // comprobantes de la transferencia (plan 091)
     if (!l.movimiento_pago_id) db.prepare('UPDATE liquidacion SET movimiento_pago_id = ? WHERE id = ?').run(id, l.id);
     auditar(db, 'movimiento', id, 'alta', null, { pago_liquidacion: l.id, depto: l.codigo, mes: l.mes, moneda: t.moneda, ...d });
     db.exec('COMMIT');

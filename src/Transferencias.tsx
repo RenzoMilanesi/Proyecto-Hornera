@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, Button, Card, Checkbox, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Switch, Table, Tag, Typography } from 'antd';
 import { mesVisto } from './Asistente.tsx';
+import { Clips, ElegirAdjuntos, type Adjunto } from './Adjuntos.tsx';
 import type { TableColumnsType } from 'antd';
 import { excel, type Columna } from './columnas.ts';
 import type { FacturaDePago, FacturaExterna, Transferencia } from '../server/liquidacion/pagos.ts';
@@ -15,16 +16,18 @@ interface Periodo { mes: string; estado: string; fecha_pago: string }
 interface Cuenta { id: number; nombre: string; moneda: 'ARS' | 'USD'; activo: number }
 const derecha = { align: 'right' as const, onCell: () => ({ style: { whiteSpace: 'nowrap' as const } }) };
 
-export function FormPago({ t, fecha, cuentas, alCerrar }: { t?: Transferencia; fecha: string; cuentas: Cuenta[]; alCerrar: (guardado: boolean, pagoId?: number) => void }) {
+// `delMes`: comprobantes ya subidos del propietario en el mes, para tildar el de una transferencia que cubre varios deptos.
+export function FormPago({ t, fecha, cuentas, delMes, alCerrar }: { t?: Transferencia; fecha: string; cuentas: Cuenta[]; delMes?: Adjunto[]; alCerrar: (guardado: boolean, pagoId?: number) => void }) {
   const [form] = Form.useForm();
   const [error, setError] = useState<string>();
+  const [adjuntos, setAdjuntos] = useState<Adjunto[]>([]);
   useEffect(() => {
-    if (t) { setError(undefined); form.setFieldsValue({ cuenta_id: null, fecha, importe: t.pendiente / 100, detalle: 'Transferencia' }); }
+    if (t) { setError(undefined); setAdjuntos([]); form.setFieldsValue({ cuenta_id: null, fecha, importe: t.pendiente / 100, detalle: 'Transferencia' }); }
   }, [t, fecha, form]);
   const guardar = async () => {
     const v = await form.validateFields();
     try {
-      const { id } = await enviar<{ id: number }>(`liquidaciones/${t!.liquidacionId}/pagar`, 'POST', { cuenta_id: v.cuenta_id ?? null, fecha: v.fecha, importe: Math.round(v.importe * 100), detalle: v.detalle });
+      const { id } = await enviar<{ id: number }>(`liquidaciones/${t!.liquidacionId}/pagar`, 'POST', { cuenta_id: v.cuenta_id ?? null, fecha: v.fecha, importe: Math.round(v.importe * 100), detalle: v.detalle, adjuntos: adjuntos.map((a) => a.id) });
       alCerrar(true, id);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -54,8 +57,44 @@ export function FormPago({ t, fecha, cuentas, alCerrar }: { t?: Transferencia; f
           <Select allowClear placeholder="Sin cuenta" options={cuentas.filter((c) => c.activo && c.moneda === t?.moneda).map((c) => ({ value: c.id, label: c.nombre }))} />
         </Form.Item>
         <Form.Item label="Detalle" name="detalle"><Input /></Form.Item>
+        <Form.Item label="Comprobantes de la transferencia" extra="Opcional: se pueden sumar después. Van en el mail del mes al propietario.">
+          <ElegirAdjuntos valor={adjuntos} onChange={setAdjuntos} delMes={delMes} alError={setError} />
+        </Form.Item>
       </Form>
       {error && <Alert type="error" showIcon title={error} />}
+    </Modal>
+  );
+}
+
+// Los comprobantes de un pago o adelanto ya hecho (plan 091). También en meses cerrados: no cambian plata.
+export interface AAdjuntar { id: number; tipo: string; codigo: string; propietario: string; fecha: string; importe: string; adjuntos: Adjunto[] }
+export function FormAdjuntos({ m, delMes, alCerrar }: { m?: AAdjuntar; delMes?: Adjunto[]; alCerrar: (guardado: boolean) => void }) {
+  const [adjuntos, setAdjuntos] = useState<Adjunto[]>([]);
+  const [error, setError] = useState<string>();
+  useEffect(() => { if (m) { setError(undefined); setAdjuntos(m.adjuntos); } }, [m]);
+  const [guardar, guardando] = useUnaVez(async () => {
+    try {
+      await enviar(`movimientos/${m!.id}/adjuntos`, 'PUT', { adjuntos: adjuntos.map((a) => a.id) });
+      alCerrar(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  });
+  return (
+    <Modal open={!!m} title={m && `Comprobantes del ${m.tipo.toLowerCase()} de ${m.codigo}`} okText="Guardar" cancelText="Cancelar" onOk={guardar}
+      confirmLoading={guardando} onCancel={() => alCerrar(false)} width={560} destroyOnHidden>
+      {m && (
+        <dl className="ficha">
+          <dt>Propietario</dt><dd><b>{m.propietario}</b></dd>
+          <dt>{m.tipo}</dt><dd>{fecha(m.fecha)} · <b>{m.importe}</b></dd>
+        </dl>
+      )}
+      <Typography.Text strong>Comprobantes de la transferencia</Typography.Text>
+      <Typography.Paragraph type="secondary" style={{ margin: '0 0 8px' }}>
+        Fotos o PDF. Si una transferencia cubre varios deptos, tildá la que ya se subió. Van en el mail del mes al propietario.
+      </Typography.Paragraph>
+      <ElegirAdjuntos valor={adjuntos} onChange={setAdjuntos} delMes={delMes} alError={setError} />
+      {error && <Alert type="error" showIcon title={error} style={{ marginTop: 12 }} />}
     </Modal>
   );
 }
@@ -557,6 +596,7 @@ export function Transferencias() {
   const [nc, setNc] = useState<{ factura: FacturaNC; codigo: string }>();
   const [lote, setLote] = useState<string>();
   const [loteMails, setLoteMails] = useState<string>();
+  const [adjuntando, setAdjuntando] = useState<{ m: AAdjuntar; propietarioId: number }>();
   const [soloPendientes, setSoloPendientes] = useState(false);
   const [error, setError] = useState<string>();
   const [version, setVersion] = useState(0);
@@ -598,12 +638,19 @@ export function Transferencias() {
     URL.revokeObjectURL(enlace.href);
   };
 
+  // Los comprobantes ya subidos del propietario en el mes: los de todos sus deptos.
+  const delMes = (propietarioId?: number) => {
+    const vistos = new Map<number, Adjunto>();
+    for (const t of filas ?? []) if (t.propietarioId === propietarioId) for (const p of t.pagos) for (const a of p.adjuntos) vistos.set(a.id, a);
+    return [...vistos.values()];
+  };
   const columnas: Columna<Transferencia>[] = [
     { title: 'Depto', dataIndex: 'codigo', width: 70, filtrar: true, render: (v: string) => <b>{v}</b> },
     { title: 'Propietario', dataIndex: 'propietario', ellipsis: true, filtrar: true },
     { title: 'CBU/CVU', key: 'cbu', render: (_: unknown, t) => (t.esHornera ? <Tag>Nosotros</Tag> : t.cbu ?? <Tag color="orange">no informado</Tag>) },
     { title: 'Saldo', dataIndex: 'saldo', ...derecha, render: (_: unknown, t) => <Typography.Text type={t.saldo < 0 ? 'danger' : undefined}>{pesos(t.saldo, t.moneda)}</Typography.Text> },
     { title: 'Pagado', dataIndex: 'pagado', ...derecha, render: (_: unknown, t) => (t.pagado ? pesos(t.pagado, t.moneda) : '') },
+    { title: 'Comprobantes', key: 'adjuntos', render: (_: unknown, t) => <EstadoAdjuntos movs={t.pagos} /> },
     {
       title: 'Pendiente', dataIndex: 'pendiente', ...derecha,
       render: (_: unknown, t) => (t.saldadoFuera ? <TagSaldado s={t.saldadoFuera} />
@@ -644,6 +691,17 @@ export function Transferencias() {
               { title: 'Importe', dataIndex: 'importe', ...derecha, render: (v: number, p) => (p.anulado ? <Typography.Text delete>{pesos(v, t.moneda)}</Typography.Text> : pesos(v, t.moneda)) },
               { title: 'Cuenta', dataIndex: 'cuenta' },
               {
+                title: 'Comprobantes', key: 'adjuntos', render: (_: unknown, p) => (
+                  <Space size={4}>
+                    {p.adjuntos.length ? <Clips adjuntos={p.adjuntos} /> : !p.anulado && <Tag color="orange">sin comprobante</Tag>}
+                    <Button size="small" type="link" onClick={() => setAdjuntando({ propietarioId: t.propietarioId,
+                      m: { id: p.id, tipo: 'Pago', codigo: t.codigo, propietario: t.propietario, fecha: p.fecha, importe: pesos(p.importe, t.moneda), adjuntos: p.adjuntos } })}>
+                      {p.adjuntos.length ? 'Cambiar' : 'Adjuntar'}
+                    </Button>
+                  </Space>
+                ),
+              },
+              {
                 title: 'Factura', key: 'factura', render: (_: unknown, p) => !t.esHornera && (
                   <EstadoFactura f={p.factura} externa={p.externa} anulado={p.anulado} alFacturar={() => setFacturando({ pagoId: p.id, codigo: t.codigo, moneda: t.moneda })}
                     alAnularFactura={() => setNc({ factura: p.factura as FacturaNC, codigo: t.codigo })} alPdf={() => pdfFactura(p.factura!.id)} />
@@ -659,12 +717,13 @@ export function Transferencias() {
             ]} />
           ),
         }} />
-      <FormPago t={pagando} fecha={periodos.find((p) => p.mes === mes)?.fecha_pago ?? ''} cuentas={cuentas}
+      <FormPago t={pagando} fecha={periodos.find((p) => p.mes === mes)?.fecha_pago ?? ''} cuentas={cuentas} delMes={delMes(pagando?.propietarioId)}
         alCerrar={(guardado, pagoId) => {
           if (pagoId && pagando && !pagando.esHornera) setFacturando({ pagoId, codigo: pagando.codigo, moneda: pagando.moneda });  // ofrece la factura del pago
           setPagando(undefined);
           if (guardado) setVersion((v) => v + 1);
         }} />
+      <FormAdjuntos m={adjuntando?.m} delMes={delMes(adjuntando?.propietarioId)} alCerrar={(guardado) => { setAdjuntando(undefined); if (guardado) setVersion((v) => v + 1); }} />
       <FormSaldado s={saldando} alCerrar={(guardado) => { setSaldando(undefined); if (guardado) setVersion((v) => v + 1); }} />
       <FormFactura a={facturando} alCerrar={(cambio) => { setFacturando(undefined); if (cambio) setVersion((v) => v + 1); }} />
       <FormLoteMails mes={loteMails} alCerrar={() => setLoteMails(undefined)} />
@@ -672,6 +731,14 @@ export function Transferencias() {
       <FormNotaCredito nc={nc} alCerrar={(cambio) => { setNc(undefined); if (cambio) setVersion((v) => v + 1); }} />
     </Space>
   );
+}
+
+// Comprobantes de un depto en el mes: los clips de sus pagos, o el aviso de cuántos no tienen (solo una marca, plan 091).
+export function EstadoAdjuntos({ movs }: { movs: { anulado?: boolean; adjuntos: Adjunto[] }[] }) {
+  const vigentes = movs.filter((m) => !m.anulado);
+  const faltan = vigentes.filter((m) => !m.adjuntos.length).length;
+  const todos = [...new Map(vigentes.flatMap((m) => m.adjuntos).map((a) => [a.id, a])).values()];
+  return <><Clips adjuntos={todos} />{faltan > 0 && <Tag color="orange">{faltan === 1 ? 'falta 1' : `faltan ${faltan}`}</Tag>}</>;
 }
 
 // Lo que se puede saldar por fuera: algo pendiente (o que debe), sin marcar y sin haber pasado al mes siguiente.

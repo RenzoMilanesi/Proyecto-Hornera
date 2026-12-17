@@ -63,7 +63,7 @@ export function historial(db: DatabaseSync, filtro: { deptoId?: number; propieta
       if (anulados) {
         for (const m of anuladosDe.all(p.id, t.deptoId) as any[]) {
           if (pagos.some((x) => x.id === m.id)) continue;
-          pagos.push({ id: m.id, fecha: m.fecha, importe: -(t.moneda === 'USD' ? m.importe_usd : m.importe_ars), cuenta: m.cuenta, anulado: true });
+          pagos.push({ id: m.id, fecha: m.fecha, importe: -(t.moneda === 'USD' ? m.importe_usd : m.importe_ars), cuenta: m.cuenta, anulado: true, adjuntos: [] });
         }
         pagos.sort((a, b) => a.fecha.localeCompare(b.fecha) || a.id - b.id);
       }
