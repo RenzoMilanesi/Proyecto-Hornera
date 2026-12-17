@@ -244,9 +244,10 @@ de entrada muestra el último mes cerrado, que tiene los números firmes. Si se 
     </ul></li>
   <li><b>Saldos de cuentas (hoy)</b> y <b>Disponible</b> = saldos − limpieza sin pagar − lo que falta pagar a propietarios, separado en
     pesos y en dólares.</li>
-  <li><b>Facturado por emisor:</b> lo que facturó cada emisor en el mes y en los <b>últimos 12 meses</b> (lo que mira el tope del
-    monotributo). Junta lo emitido desde la app y lo importado de Mis Comprobantes sin contarlo dos veces; las notas de crédito restan.
-    Para que esté completo, importar Mis Comprobantes de cada emisor (capítulo 12).</li>
+  <li><b>Facturado por emisor:</b> lo que facturó cada emisor en el mes elegido y, con una barra, en el <b>año</b> (del 01/01 a hoy,
+    igual que el panel del portal de Monotributo) contra el <b>tope</b> de su categoría (capítulo 16). La barra se pone amarilla desde el
+    80 % del tope y roja al pasarlo. Junta lo emitido desde la app y lo importado de Mis Comprobantes sin contarlo dos veces; las notas de
+    crédito restan. Para que esté completo, importar Mis Comprobantes de cada emisor (capítulo 12).</li>
   <li><b>Evolución mensual:</b> los meses cerrados con honorarios, costos operativos, ingresos − gastos de la empresa, resultado y gastos personales.</li>
 </ul>
 
@@ -433,7 +434,9 @@ en partes, la parte proporcional).</p>
 </figure>
 <ol class="pasos">
   <li>Elegir el <b>emisor</b>, o sea quién factura (Lautaro o Amancay). Solo aparecen los que tienen el certificado cargado.</li>
-  <li>Revisar el <b>importe</b>, en pesos. Si se factura más que los honorarios del mes, avisa pero deja emitir.</li>
+  <li>Revisar el <b>importe</b>, en pesos. Si se factura más que los honorarios del mes, avisa pero deja emitir.
+    Si el emisor tiene tope del monotributo, la ficha muestra cómo queda su barra del año <b>con esta factura</b> y avisa si llega al
+    80 % o pasa el tope; tampoco impide emitir. En <span class="boton">Facturar pagos del mes</span> se ve lo mismo con todo el lote sumado.</li>
   <li><span class="boton">Emitir</span>. ARCA devuelve el número y el CAE y el pago muestra <i>"emitida n.º …"</i>.
     Con <span class="boton">Ahora no</span> se puede facturar después, desde la fila del pago.</li>
 </ol>
@@ -815,6 +818,18 @@ homologación (el de un ambiente no sirve en el otro): cargar el de producción 
 </ul>
 <div class="nota"><b>Vencimiento</b>El certificado vale 2 años. Emisores avisa 30 días antes. Para renovarlo, en ARCA usar
 <b>"Actualizar"</b> sobre el mismo alias: así no hay que volver a autorizar wsfe.</div>
+
+<h2>Tope del monotributo</h2>
+<p>En <span class="boton">Editar</span>, <b>Tope anual</b>: el importe de la categoría del emisor, como figura en el portal de Monotributo
+de ARCA. Cuando ARCA actualiza los valores (o el emisor cambia de categoría) se cambia a mano. Vacío: sin tope ni barra.</p>
+<ul>
+  <li>La columna <b>Facturado en el año</b> cuenta del 01/01 a hoy, igual que el portal, con lo emitido en producción y lo importado
+    de Mis Comprobantes; las notas de crédito restan y lo de homologación no suma.</li>
+  <li>La barra se pone <b>amarilla</b> desde el 80 % del tope y <b>roja</b> al pasarlo, con cuánto se pasó.</li>
+  <li>Lo mismo se ve en Resumen Hornera y al facturar (con la factura o el lote sumados). Solo avisa: nunca impide emitir.</li>
+</ul>
+<div class="nota"><b>Comparar con ARCA</b>El número del año tiene que dar lo mismo que el "Monto facturado" del portal de Monotributo.
+Si da menos, falta importar Mis Comprobantes de lo facturado por fuera (capítulo 12).</div>
 
 <!-- ============================================================ -->
 <h1>17. Stays</h1>

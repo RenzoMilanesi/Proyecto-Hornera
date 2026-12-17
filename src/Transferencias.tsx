@@ -1,9 +1,10 @@
 // Transferencias a propietarios de un mes cerrado: qué se le paga a cada uno, "marcar pagado"
 // (genera el movimiento "Liquidacion periodo") y la lista para el banco en Excel. En el mes abierto, los adelantos.
 // Cada pago y adelanto lleva sus comprobantes de transferencia (plan 091).
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { Alert, Button, Card, Checkbox, Form, Input, InputNumber, Modal, Popconfirm, Radio, Select, Space, Switch, Table, Tag, Typography } from 'antd';
 import { mesVisto } from './Asistente.tsx';
+import { BarraTope } from './Emisores.tsx';
 import { Clips, ElegirAdjuntos, FormAdjuntos, type AAdjuntar, type Adjunto } from './Adjuntos.tsx';
 import type { TableColumnsType } from 'antd';
 import { excel, type Columna } from './columnas.ts';
@@ -11,7 +12,7 @@ import type { Adelanto, AdelantosDepto, FacturaDePago, FacturaExterna, Transfere
 import type { FacturaExterna as Externa } from '../server/misComprobantes.ts';
 import type { LoteAFacturar } from '../server/facturacion.ts';
 import type { AEnviar } from '../server/mails.ts';
-import { descargarPdfComprobante, entradaPlata, enviar, fecha, fechaPorDefecto, get, hoy, pesos, red, simbolo, useUnaVez } from './api.ts';
+import { descargarPdfComprobante, entradaPlata, enviar, fecha, fechaPorDefecto, get, hoy, nivelTope, pesos, red, simbolo, useUnaVez } from './api.ts';
 
 interface Periodo { mes: string; estado: string; fecha_pago: string }
 interface Cuenta { id: number; nombre: string; moneda: 'ARS' | 'USD'; activo: number }
@@ -116,7 +117,13 @@ export function FormSaldado({ s, alCerrar }: { s?: Saldar; alCerrar: (guardado: 
   );
 }
 
-interface EmisorLista { id: number; nombre: string; ambiente: 'homologacion' | 'produccion'; activo: number; certificado: { vence: string } | null; tiene_clave: boolean }
+interface EmisorLista {
+  id: number; nombre: string; ambiente: 'homologacion' | 'produccion'; activo: number; certificado: { vence: string } | null; tiene_clave: boolean;
+  tope: number | null; facturado_anio: number;   // centavos, desde el 01/01 (plan 093)
+}
+// El tope del monotributo solo se mira en producción: una factura de homologación es de prueba y no suma.
+const conTope = (e?: EmisorLista): e is EmisorLista & { tope: number } => !!e && e.ambiente === 'produccion' && !!e.tope;
+const anio = () => hoy().slice(0, 4);
 interface Propuesta {
   ofrece: boolean; motivo?: string; honorarios: number; facturado?: number; propuesto?: number;
   mes: string; codigo: string; propietario: string; importe_pago: number; fecha_pago: string;
@@ -152,6 +159,11 @@ export function FormFactura({ a, alCerrar }: { a?: AFacturar; alCerrar: (cambio:
   }, [a, emisorId, form]);
   // Aviso, no error: el importe es libre (plan 031).
   const pasa = !!p?.ofrece && importe != null && p.facturado! + Math.round(importe * 100) > p.honorarios;
+  // Tope del monotributo (plan 093): cómo queda el emisor con esta factura. Avisa, no impide.
+  const emisor = emisores.find((e) => e.id === emisorId);
+  const tope = conTope(emisor) ? emisor.tope : null;
+  const conFactura = (emisor?.facturado_anio ?? 0) + Math.round((importe ?? 0) * 100);
+  const nivel = tope ? nivelTope(conFactura, tope) : null;
   const externas = p?.externas ?? [];
   const vincular = async (x: Externa) => {
     try {
@@ -184,6 +196,7 @@ export function FormFactura({ a, alCerrar }: { a?: AFacturar; alCerrar: (cambio:
           <dt>Propietario</dt><dd><b>{p.propietario}</b></dd>
           <dt>Pago</dt><dd><b>{pesos(p.importe_pago, a.moneda)}</b> · {p.fecha_pago}</dd>
           <dt>Honorarios</dt><dd>{pesos(p.honorarios)} de {p.mes}{p.ofrece && <> · ya facturado {pesos(p.facturado!)}</>}</dd>
+          {tope && <><dt>Tope {anio()}</dt><dd><BarraTope facturado={conFactura} tope={tope} /></dd></>}
         </dl>
       )}
       {externas.length > 0 && (
@@ -204,6 +217,9 @@ export function FormFactura({ a, alCerrar }: { a?: AFacturar; alCerrar: (cambio:
       <Form form={form} layout="vertical" disabled={!!p && !p.ofrece}>
         <Space wrap align="start" size="middle">
           <Form.Item label="Emisor" name="emisor_id" rules={[{ required: true, message: 'Elegí quién factura' }]}
+            validateStatus={nivel === 'cerca' || nivel === 'pasa' ? 'warning' : undefined}
+            help={nivel === 'pasa' ? `Con esta factura ${emisor!.nombre} pasa el tope del monotributo.`
+              : nivel === 'cerca' ? `Con esta factura ${emisor!.nombre} llega al ${Math.round((100 * conFactura) / tope!)} % del tope.` : undefined}
             extra={!emisores.length && 'Ningún emisor tiene el certificado cargado (Hornera → Emisores).'}>
             <Select style={{ width: 220 }} placeholder="Quién factura"
               options={emisores.map((e) => ({ value: e.id, label: e.ambiente === 'produccion' ? e.nombre : `${e.nombre} (homologación)` }))} />
@@ -251,6 +267,12 @@ export function FormLoteFacturas({ mes, alCerrar }: { mes?: string; alCerrar: (c
   }, [mes, emisorId]);
   const cambiar = (pagoId: number, c: Partial<FilaLote>) => setFilas((fs) => fs?.map((f) => (f.pagoId === pagoId ? { ...f, ...c } : f)));
   const marcadas = (filas ?? []).filter((f) => f.marcada && !f.resultado?.ok);
+  // Tope del monotributo con todo el lote (plan 093): lo marcado, emitido o no, de cada emisor de producción con tope.
+  // Lo ya emitido sigue contando: facturado_anio es de cuando se abrió la ventana.
+  const conLote = emisores.filter(conTope).map((e) => {
+    const suyas = (filas ?? []).filter((f) => f.marcada && f.emisor_id === e.id);
+    return { e, n: suyas.length, total: e.facturado_anio + suyas.reduce((s, f) => s + Math.round((f.importe || 0) * 100), 0) };
+  }).filter((x) => x.n > 0);
   const emitir = async () => {
     if (marcadas.some((f) => !f.importe || f.importe <= 0 || !f.emisor_id)) return setError('Cada factura marcada necesita emisor e importe mayor que 0.');
     setError(undefined); setEmitiendo(true);
@@ -311,6 +333,17 @@ export function FormLoteFacturas({ mes, alCerrar }: { mes?: string; alCerrar: (c
       </Typography.Paragraph>
       <Table<FilaLote> size="small" pagination={false} rowKey="pagoId" loading={!!emisorId && !filas} dataSource={filas} columns={columnas}
         locale={{ emptyText: 'No quedan pagos para facturar con este emisor.' }} style={{ marginBottom: 12 }} />
+      {conLote.length > 0 && (
+        <>
+          <Typography.Text strong>Tope del monotributo</Typography.Text>
+          <Typography.Paragraph type="secondary" style={{ margin: '0 0 8px' }}>
+            Lo facturado en {anio()} con las facturas marcadas sumadas. Avisa, no impide emitir.
+          </Typography.Paragraph>
+          <dl className="ficha">
+            {conLote.map(({ e, total }) => <Fragment key={e.id}><dt>{e.nombre}</dt><dd><BarraTope facturado={total} tope={e.tope!} /></dd></Fragment>)}
+          </dl>
+        </>
+      )}
       {excluidos.length > 0 && (
         <>
           <Typography.Text strong>Quedan afuera</Typography.Text>

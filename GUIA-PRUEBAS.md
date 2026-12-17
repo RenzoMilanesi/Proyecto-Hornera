@@ -200,6 +200,18 @@ Lo hace cada uno con su clave fiscal; el detalle está en el manual del certific
 3. **Emitir N facturas**: salen de a una y cada fila muestra "prueba n.º …". Volver a abrir: ya no aparecen.
 4. Sin internet a mitad del lote: se detiene, lo emitido queda y el resto se reintenta después.
 
+### Tope del monotributo (plan 093)
+1. Emisores → **Editar** un emisor de producción → **Tope anual** con el de su categoría → Guardar. La columna
+   **Facturado en el año** muestra la barra con lo facturado desde el 01/01.
+2. Comparar con el panel del portal de Monotributo de ARCA ("Monto facturado"): tiene que dar lo mismo. Si da menos,
+   importar Mis Comprobantes del emisor y volver a mirar. Anotar si ARCA resta las notas de crédito (la app sí).
+3. En la **carpeta de prueba**, poner un tope apenas arriba de lo facturado: al facturar un pago con ese emisor, la ficha
+   muestra la barra con la factura sumada y avisa "llega al N % del tope" (amarilla) o "pasa el tope" (roja). **Emitir**
+   sigue habilitado.
+4. **Facturar pagos del mes** con ese emisor: abajo, "Tope del monotributo" con todo el lote sumado; destildar filas baja la barra.
+5. Resumen Hornera → **Facturado por emisor**: el mes elegido y la barra del año a hoy (no cambia al cambiar de mes).
+6. Un emisor en homologación no tiene barra (dice "homologación") y sus facturas de prueba no suman.
+
 ### Mandar las liquidaciones por mail (plan 084)
 Antes, una vez: en la cuenta de Gmail de la oficina activar la **verificación en dos pasos** y crear una
 **contraseña de aplicación** en myaccount.google.com/apppasswords (son 16 letras; sirven solo para la app).
