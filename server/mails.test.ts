@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
 import { abrirDb } from './db.ts';
 import { crearApp } from './app.ts';
-import { aEnviar, errorDeGmail, listaDeMails, nombreFactura, type CuentaMail, type Mensaje } from './mails.ts';
+import { aEnviar, armarMensaje, errorDeGmail, listaDeMails, MAX_ADJUNTOS_MAIL, nombreFactura, type CuentaMail, type Mensaje } from './mails.ts';
+import { guardarAdjunto, ponerAdjuntos } from './adjuntos.ts';
+import type { DatabaseSync } from 'node:sqlite';
 
 // Mayo cerrado. Uno: AAA (pagado y facturado en producción) y BBB. Dos: CCC (factura solo de prueba). Tres: DDD sin mail.
 // HHH es de Hornera.
@@ -40,8 +42,9 @@ function base() {
 }
 
 async function conApi(fn: (llamar: (metodo: string, ruta: string, cuerpo?: unknown) => Promise<{ status: number; body: any }>) => Promise<void>,
-  opciones: { cuenta?: CuentaMail | null; enviar?: (c: CuentaMail, m: Mensaje) => Promise<void> } = {}) {
+  opciones: { cuenta?: CuentaMail | null; enviar?: (c: CuentaMail, m: Mensaje) => Promise<void>; preparar?: (db: DatabaseSync) => void } = {}) {
   const db = base();
+  opciones.preparar?.(db);
   let guardada = opciones.cuenta === undefined ? { usuario: 'oficina@ejemplo.com', clave: 'abcdabcdabcdabcd' } : opciones.cuenta;
   const enviados: Mensaje[] = [];
   const mail = {
@@ -179,4 +182,50 @@ test('adjunto con la letra de la factura y el límite diario de Gmail corta el l
   assert.deepEqual([errorDeGmail(limite).corta, /límite de la cuenta/.test(errorDeGmail(limite).mensaje)], [true, true]);
   assert.equal(errorDeGmail(Object.assign(new Error('421 4.7.0 Try again later'), { responseCode: 421 })).corta, true);
   assert.equal(errorDeGmail(Object.assign(new Error('550 5.1.1 no existe'), { code: 'EENVELOPE', responseCode: 550 })).corta, false);
+});
+
+// Comprobantes de Pérez en mayo (plan 091): uno compartido entre el pago de AAA y un adelanto de BBB, otro solo del
+// adelanto y dos del pago con el mismo nombre. Gómez tiene el pago de CCC sin comprobante.
+function conComprobantes(db: DatabaseSync) {
+  db.exec(`UPDATE periodo SET estado = 'abierto';
+    INSERT INTO movimiento(periodo_id, fecha, tipo, importe_ars, depto_id, creado_en) VALUES (1, '2026-05-20', 'pre_liquidacion', -50000, 2, 'x');
+    UPDATE periodo SET estado = 'cerrado';`);
+  const adelanto = (db.prepare("SELECT id FROM movimiento WHERE tipo = 'pre_liquidacion'").get() as { id: number }).id;
+  const pdf = (n: string) => guardarAdjunto(db, n, Buffer.from(`%PDF-1.4 ${n}`));
+  const compartido = pdf('banco.pdf');
+  const foto = guardarAdjunto(db, 'IMG_2041.png', Buffer.from('89504e470d0a1a0a', 'hex'));
+  ponerAdjuntos(db, 1, [compartido, pdf('a.pdf'), pdf('b.pdf')]);
+  ponerAdjuntos(db, adelanto, [compartido, foto]);
+}
+
+test('a enviar con comprobantes: sin repetir, renombrados por deptos y fecha, y cuántos movimientos no tienen (plan 091)', async () => {
+  await conApi(async (llamar) => {
+    const [luis, ana] = (await llamar('GET', 'mails/a-enviar?mes=2026-05')).body.incluidos;
+    assert.deepEqual(ana.comprobantes.map((c: any) => c.nombre), [
+      'Transferencia AAA BBB 20-05-2026.pdf', 'Adelanto BBB 20-05-2026.png', 'Transferencia AAA 10-06-2026.pdf', 'Transferencia AAA 10-06-2026 (2).pdf']);
+    assert.deepEqual([ana.sinComprobante, luis.sinComprobante, luis.comprobantes], [0, 1, []]);
+  }, { preparar: conComprobantes });
+});
+
+test('enviar con comprobantes: van adjuntos y nombrados en el texto; uno sumado después del envío vuelve a marcar la fila (plan 091)', async () => {
+  let db: DatabaseSync | undefined;
+  const { enviados } = await conApi(async (llamar) => {
+    assert.equal((await llamar('POST', 'mails/enviar', { mes: '2026-05', propietario_id: 1 })).status, 200);
+    const ana = async () => (await llamar('GET', 'mails/a-enviar?mes=2026-05')).body.incluidos.find((i: any) => i.propietarioId === 1);
+    assert.equal((await ana()).nuevos, false);
+    db!.prepare("UPDATE adjunto_movimiento SET vinculado_en = '2099-01-01T00:00:00-03:00' WHERE movimiento_id = 1 AND adjunto_id = 3").run();
+    assert.equal((await ana()).nuevos, true);
+  }, { preparar: (d) => { db = d; conComprobantes(d); } });
+  const m = enviados[0];
+  assert.match(m.text, /las liquidaciones, la factura y los comprobantes de transferencia de mayo 2026/);
+  assert.deepEqual(m.attachments.map((a) => a.filename).slice(3), [
+    'Transferencia AAA BBB 20-05-2026.pdf', 'Adelanto BBB 20-05-2026.png', 'Transferencia AAA 10-06-2026.pdf', 'Transferencia AAA 10-06-2026 (2).pdf']);
+  assert.equal(String(m.attachments[3].content), '%PDF-1.4 banco.pdf');
+});
+
+test('un mail con adjuntos de más de lo que acepta Gmail no se arma (plan 091)', () => {
+  const db = base();
+  const p = aEnviar(db, '2026-05').incluidos[1];
+  assert.throws(() => armarMensaje(db, '2026-05', p, [{ filename: 'x.pdf', content: Buffer.alloc(MAX_ADJUNTOS_MAIL + 1) }]), /no manda más de 25 MB/);
+  assert.equal(armarMensaje(db, '2026-05', p, [{ filename: 'x.pdf', content: Buffer.alloc(10) }]).attachments.length, 1);
 });

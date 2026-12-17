@@ -1,4 +1,5 @@
-// Mails a los propietarios (plan 084): la liquidación y la factura del mes, en lote, por la cuenta de Gmail de la oficina.
+// Mails a los propietarios (plan 084): la liquidación, la factura y los comprobantes de transferencia del mes (plan 091),
+// en lote, por la cuenta de Gmail de la oficina.
 // Acá: qué se manda a quién y con qué texto. Generar los PDF y mandar lo hace la ruta (server/app.ts) con lo que inyecta Electron.
 import type { DatabaseSync } from 'node:sqlite';
 import { listarTransferencias } from './liquidacion/pagos.ts';
@@ -29,36 +30,69 @@ const mesEnPalabras = (mes: string) => `${MESES[Number(mes.slice(5)) - 1]} ${mes
 
 export interface AEnviar {
   incluidos: { propietarioId: number; propietario: string; mails: string; deptos: string[]; facturas: { id: number; cbte_tipo: number; punto_venta: number; numero: number }[];
-    aviso: string | null; enviado: string | null }[];
+    aviso: string | null; enviado: string | null;
+    comprobantes: { id: number; nombre: string }[];  // de los pagos y adelantos del mes, sin repetir y con el nombre del mail
+    sinComprobante: number;                           // pagos y adelantos sin comprobante (aviso, no frena)
+    nuevos: boolean }[];                              // hay un comprobante vinculado después del último envío: se reenvía
   excluidos: { propietarioId: number; propietario: string; motivo: string }[];
+}
+
+// Pago o adelanto vigente del propietario en el mes, con los ids de sus comprobantes.
+interface Mov { id: number; codigo: string; fecha: string; adelanto: boolean; adjuntos: number[] }
+const EXTENSION: Record<string, string> = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+
+// "Transferencia AAA BBB 10-06-2026.pdf": los deptos que cubre y la fecha del primer movimiento; "Adelanto …" si solo
+// cubre adelantos. Uno compartido va una vez; dos con el mismo nombre se numeran.
+export function nombrarComprobantes(db: DatabaseSync, movs: Mov[]) {
+  const porId = new Map<number, Mov[]>();
+  for (const m of movs) for (const id of m.adjuntos) porId.set(id, [...(porId.get(id) ?? []), m]);
+  const tipoDe = db.prepare('SELECT tipo FROM adjunto WHERE id = ?');
+  const usados = new Map<string, number>();
+  return [...porId].sort(([a], [b]) => a - b).map(([id, ms]) => {
+    const deptos = [...new Set(ms.map((m) => m.codigo))].sort().join(' ');
+    const [a, me, d] = ms.map((m) => m.fecha).sort()[0].split('-');
+    const base = `${ms.every((m) => m.adelanto) ? 'Adelanto' : 'Transferencia'} ${deptos} ${d}-${me}-${a}`;
+    const n = (usados.get(base) ?? 0) + 1;
+    usados.set(base, n);
+    return { id, nombre: `${base}${n > 1 ? ` (${n})` : ''}.${EXTENSION[(tipoDe.get(id) as { tipo: string }).tipo]}` };
+  });
 }
 
 export function aEnviar(db: DatabaseSync, mes: string): AEnviar {
   validarMes(mes);
   const mailsDe = db.prepare('SELECT mails FROM propietario WHERE id = ?');
   const enviadoDe = db.prepare('SELECT max(fecha) f FROM envio_mail WHERE mes = ? AND propietario_id = ? AND error IS NULL');
-  const porProp = new Map<number, AEnviar['incluidos'][number] & { invalidos: string[] }>();
+  const porProp = new Map<number, AEnviar['incluidos'][number] & { invalidos: string[]; movs: Mov[] }>();
   for (const t of listarTransferencias(db, mes)) {
     if (t.esHornera) continue;
     const lista = listaDeMails((mailsDe.get(t.propietarioId) as { mails: string | null }).mails);
     const p = porProp.get(t.propietarioId) ?? { propietarioId: t.propietarioId, propietario: t.propietario,
       mails: lista.validos.join('; '), invalidos: lista.invalidos, deptos: [], facturas: [], aviso: null,
-      enviado: (enviadoDe.get(mes, t.propietarioId) as { f: string | null }).f };
+      enviado: (enviadoDe.get(mes, t.propietarioId) as { f: string | null }).f, comprobantes: [], sinComprobante: 0, nuevos: false, movs: [] };
     p.deptos.push(t.codigo);
     for (const x of t.pagos) {
       const f = x.factura;
       if (!x.anulado && f?.estado === 'aprobado' && f.ambiente === 'produccion') p.facturas.push({ id: f.id, cbte_tipo: f.cbte_tipo, punto_venta: f.punto_venta, numero: f.numero! });
+      if (!x.anulado) p.movs.push({ id: x.id, codigo: t.codigo, fecha: x.fecha, adelanto: false, adjuntos: x.adjuntos.map((a) => a.id) });
     }
+    for (const a of t.adelantos) p.movs.push({ id: a.id, codigo: t.codigo, fecha: a.fecha, adelanto: true, adjuntos: a.adjuntos.map((x) => x.id) });
     porProp.set(t.propietarioId, p);
   }
   const todos = [...porProp.values()].sort((a, b) => a.propietario.localeCompare(b.propietario, 'es'));
-  for (const p of todos) if (!p.facturas.length) p.aviso = 'Sin factura todavía';
+  const ultimoVinculo = db.prepare('SELECT max(vinculado_en) v FROM adjunto_movimiento WHERE movimiento_id IN (SELECT value FROM json_each(?))');
+  for (const p of todos) {
+    if (!p.facturas.length) p.aviso = 'Sin factura todavía';
+    p.comprobantes = nombrarComprobantes(db, p.movs);
+    p.sinComprobante = p.movs.filter((m) => !m.adjuntos.length).length;
+    const v = (ultimoVinculo.get(JSON.stringify(p.movs.map((m) => m.id))) as { v: string | null }).v;
+    p.nuevos = !!(p.enviado && v && Date.parse(v) > Date.parse(p.enviado));
+  }
   // Un mail mal escrito deja afuera al propietario: mandarle solo a los otros escondería el error.
   const motivo = (p: (typeof todos)[number]) => p.invalidos.length
     ? `Mail inválido ("${p.invalidos[0]}"): corregilo en Propietarios → Datos para pagarle.`
     : !p.mails ? 'Sin mail: cargalo en Propietarios → Datos para pagarle.' : null;
   return {
-    incluidos: todos.filter((p) => !motivo(p)).map(({ invalidos: _, ...p }) => p),
+    incluidos: todos.filter((p) => !motivo(p)).map(({ invalidos: _, movs: __, ...p }) => p),
     excluidos: todos.filter(motivo).map((p) => ({ propietarioId: p.propietarioId, propietario: p.propietario, motivo: motivo(p)! })),
   };
 }
@@ -82,12 +116,21 @@ function texto(db: DatabaseSync) {
   return { asunto: leer('asunto') ?? POR_DEFECTO.asunto, cuerpo: leer('cuerpo') ?? POR_DEFECTO.cuerpo };
 }
 
+// Gmail acepta 25 MB por mail ya codificado (base64 suma un tercio): unos 18 MB de archivos.
+export const MAX_ADJUNTOS_MAIL = 18 * 1024 * 1024;
+
 export function armarMensaje(db: DatabaseSync, mes: string, p: AEnviar['incluidos'][number], attachments: Mensaje['attachments']): Mensaje {
+  const peso = attachments.reduce((s, a) => s + a.content.length, 0);
+  if (peso > MAX_ADJUNTOS_MAIL) {
+    throw new Error(`Los adjuntos pesan ${(peso / 1048576).toFixed(1)} MB y Gmail no manda más de 25 MB por mail: mandale los comprobantes aparte.`);
+  }
   const { asunto, cuerpo } = texto(db);
   // "Pérez, Ana" → "Ana"; una razón social va entera.
   const nombre = p.propietario.includes(',') ? p.propietario.split(',').slice(1).join(',').trim() : p.propietario;
   const hojas = p.deptos.length > 1 ? 'las liquidaciones' : 'la liquidación';
-  const adjuntos = p.facturas.length ? `${hojas} y ${p.facturas.length > 1 ? 'las facturas' : 'la factura'}` : hojas;
+  const partes = [hojas, ...(p.facturas.length ? [p.facturas.length > 1 ? 'las facturas' : 'la factura'] : []),
+    ...(p.comprobantes.length ? [p.comprobantes.length > 1 ? 'los comprobantes de transferencia' : 'el comprobante de transferencia'] : [])];
+  const adjuntos = partes.length > 1 ? `${partes.slice(0, -1).join(', ')} y ${partes.at(-1)}` : hojas;
   const llenar = (s: string) => s.replaceAll('{nombre}', nombre).replaceAll('{mes}', mesEnPalabras(mes)).replaceAll('{adjuntos}', adjuntos);
   return { to: listaDeMails(p.mails).validos, subject: llenar(asunto), text: llenar(cuerpo), attachments };
 }

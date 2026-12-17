@@ -669,6 +669,7 @@ export function crearApp(db: DatabaseSync, version: string, opciones: { credenci
       const adjuntos = [];
       for (const codigo of p.deptos) adjuntos.push({ filename: nombreHoja(codigo, mes), content: await pdf.generar(`/?imprimir=1&mes=${encodeURIComponent(mes)}&depto=${encodeURIComponent(codigo)}`) });
       for (const f of p.facturas) adjuntos.push({ filename: nombreFactura(f), content: await pdf.generar(`/?imprimir=1&comprobante=${f.id}`) });
+      for (const c of p.comprobantes) adjuntos.push({ filename: c.nombre, content: Buffer.from(leerAdjunto(db, c.id).datos) });
       enviado = { mes, id, m: armarMensaje(db, mes, p, adjuntos) };
       await mail!.enviar(c, enviado.m);
       res.json({ fecha: registrar(db, mes, id, enviado.m, null) });

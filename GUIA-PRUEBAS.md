@@ -212,6 +212,18 @@ Antes, una vez: en la cuenta de Gmail de la oficina activar la **verificación e
 5. Volver a abrir: aparecen "enviado el …" y sin marcar.
 6. Cambiar la contraseña por una equivocada y enviar: se detiene con "Gmail rechazó la cuenta".
 
+### Comprobantes de transferencias (plan 091) — en la carpeta de prueba
+1. Transferencias → mes cerrado → **Marcar pagado** con dos fotos o PDF en "Comprobantes de la transferencia". En el depto
+   aparece un clip por archivo; desplegado, el pago los muestra y **Cambiar** deja sacar uno o sumar otro.
+2. Otro depto del mismo propietario: **Marcar pagado** ofrece, tildable, el comprobante ya subido (una transferencia por los dos).
+3. Un pago sin comprobante dice "sin comprobante" y el depto "falta 1"; **Adjuntar** lo completa (también en un mes viejo).
+4. Elegir el mes **abierto** en el selector: **Cargar adelanto** con su comprobante. Al cerrar el mes, el adelanto aparece
+   desplegado junto a los pagos del depto.
+5. **Enviar por mail**: la fila dice "N comprobantes" y avisa las transferencias sin comprobante. El mail llega con los
+   comprobantes renombrados ("Transferencia AAA BBB 10-06-2026.pdf", "Adelanto …"). Sumar un comprobante después y volver a
+   abrir: esa fila vuelve a quedar marcada ("comprobantes nuevos").
+6. Movimientos → editar un gasto: admite varios comprobantes.
+
 ### Antes de la primera factura real (producción)
 1. Repetir el trámite con el certificado **de producción** y el punto de venta Web Services real.
 2. En Emisores, **Editar** → ambiente **Producción** (borra el certificado de homologación) → **Certificado**

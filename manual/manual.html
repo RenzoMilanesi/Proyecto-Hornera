@@ -371,18 +371,29 @@ Si no hay meses cerrados, la pantalla lo avisa: las transferencias salen al cerr
     para otro pago. <i>Todo lo pendiente</i> vuelve a poner el total.</li>
   <li>Elegir de qué <b>cuenta</b> sale la plata (solo se ofrecen las de la moneda del propietario). Se deja vacía si no sale
     de una cuenta (por ejemplo, el depto propio).</li>
+  <li>Opcional: en <b>Comprobantes de la transferencia</b>, <i>Adjuntar fotos o PDF</i> del comprobante del banco. Si una misma
+    transferencia cubre varios deptos del propietario, en el segundo depto aparece la ya subida: alcanza con tildarla.</li>
   <li><span class="boton">Marcar pagado</span>. El pago se registra como movimiento y descuenta el saldo de la cuenta.</li>
 </ol>
+<p>Desplegando el depto se ven sus pagos y adelantos con sus comprobantes (un clip por archivo). Los que no tienen dicen
+<i>sin comprobante</i>: con <span class="boton">Adjuntar</span> se suman después, también en meses viejos.</p>
+
+<h2>Adelantos</h2>
+<p>En el selector de mes también está el <b>mes abierto</b>. Ahí se cargan los adelantos al propietario
+(<span class="boton">Cargar adelanto</span>: fecha, importe, cuenta y comprobantes). Se descuentan en la liquidación de ese mes
+y, al cerrarlo, aparecen junto a los pagos del depto.</p>
 
 <h2>Mandar las liquidaciones por mail</h2>
-<p><span class="boton">Enviar por mail</span> le manda a cada propietario un mail con la liquidación de cada depto suyo y las
-facturas del mes, a todos sus mails. Sale de la cuenta de Gmail de la oficina y queda en sus Enviados.</p>
+<p><span class="boton">Enviar por mail</span> le manda a cada propietario un mail con la liquidación de cada depto suyo, las
+facturas y los comprobantes de las transferencias del mes (pagos y adelantos), a todos sus mails. Los comprobantes llegan con un
+nombre claro, como <i>Transferencia AAA BBB 10-06-2026.pdf</i>. Sale de la cuenta de Gmail de la oficina y queda en sus Enviados.</p>
 <ol class="pasos">
   <li>La primera vez se carga la cuenta, en la PC servidor: el mail y una <b>contraseña de aplicación</b> de Gmail (se crea en la
     cuenta de Google, en Seguridad → Contraseñas de aplicación; no es la contraseña de siempre). <i>Guardar y mandarme una prueba</i>
     confirma que anda. Ahí también se cambian el asunto y el texto del mail.</li>
   <li>Revisar la lista: un renglón por propietario con sus adjuntos. Los que todavía no tienen factura dicen <i>Sin factura todavía</i>;
-    los que ya recibieron el mail de ese mes aparecen sin marcar. Los que no tienen mail quedan abajo, en <b>Quedan afuera</b>.</li>
+    los que tienen transferencias sin comprobante lo avisan (se puede mandar igual). Los que ya recibieron el mail de ese mes aparecen
+    sin marcar, salvo que después se les haya sumado un comprobante. Los que no tienen mail quedan abajo, en <b>Quedan afuera</b>.</li>
   <li><span class="boton">Enviar N mails</span>. Salen de a uno y cada fila dice si se envió. Si Gmail rechaza la cuenta o no hay
     internet, se detiene: lo enviado queda y el resto se manda después desde acá.</li>
 </ol>
@@ -489,8 +500,8 @@ cerrado la lista es de solo lectura. Se filtra por depto, tipo, concepto o cuent
 </table>
 <p>Los movimientos de tipo <i>Pago de liquidación</i> los genera Transferencias, y los de tipo <i>Transferencia</i>, el botón
 <span class="boton">Transferencia entre cuentas</span>.</p>
-<p><b>Comprobante</b> (opcional): con <span class="boton">Adjuntar foto o PDF</span> se guarda el ticket o la factura con el movimiento; en la lista
-aparece un 📎 que lo abre. <span class="boton">Quitar</span> lo saca. También lo puede adjuntar el asistente al cargar un gasto desde un ticket.</p>
+<p><b>Comprobantes</b> (opcional): con <span class="boton">Adjuntar fotos o PDF</span> se guardan el ticket, la factura o la transferencia con el
+movimiento (pueden ser varios); en la lista aparece un 📎 por archivo que lo abre. Destildarlo lo saca. También lo puede adjuntar el asistente al cargar un gasto desde un ticket.</p>
 <p><span class="boton">Editar</span> corrige un movimiento y <span class="boton">Anular</span> lo deja sin efecto (no suma, pero queda en la lista con "Ver anulados").
 El pago de una liquidación de limpieza no se edita desde acá: se anula, y la liquidación vuelve a quedar pendiente en <span class="menu">Limpieza</span>.</p>
 

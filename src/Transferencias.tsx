@@ -420,7 +420,7 @@ export function FormCuentaMail({ abierto, alCerrar }: { abierto: boolean; alCerr
   );
 }
 
-// Mandar por mail la liquidación y la factura de cada propietario (plan 084). De a uno, como el lote de facturas;
+// Mandar por mail la liquidación, la factura y los comprobantes de transferencia de cada propietario (planes 084 y 091). De a uno, como el lote de facturas;
 // cuenta rechazada o sin conexión (502, o sin respuesta del servidor) corta: el resto fallaría igual.
 type FilaMail = AEnviar['incluidos'][number] & { marcada: boolean; resultado?: { ok: boolean; texto: string } };
 export function FormLoteMails({ mes, alCerrar }: { mes?: string; alCerrar: () => void }) {
@@ -437,7 +437,7 @@ export function FormLoteMails({ mes, alCerrar }: { mes?: string; alCerrar: () =>
     // Sin cuenta, la ventana de la cuenta se abre sola al entrar, una vez: cancelada, queda el lote sin poder enviar.
     cargarCuenta().then((u) => { if (!u) setEditarCuenta(true); });
     get<AEnviar>(`mails/a-enviar?mes=${mes}`).then((l) => {
-      setFilas(l.incluidos.map((x) => ({ ...x, marcada: !x.enviado })));
+      setFilas(l.incluidos.map((x) => ({ ...x, marcada: !x.enviado || x.nuevos })));
       setExcluidos(l.excluidos);
     }, (e) => setError(e instanceof Error ? e.message : String(e)));
   }, [mes]);
@@ -472,14 +472,17 @@ export function FormLoteMails({ mes, alCerrar }: { mes?: string; alCerrar: () =>
         <Space size={4} wrap>
           {f.deptos.map((d) => <Tag key={d}>{d}</Tag>)}
           {f.facturas.map((x) => <Tag key={x.id} color="blue">Factura {x.numero}</Tag>)}
+          {f.comprobantes.length > 0 && <Tag color="purple" title={f.comprobantes.map((c) => c.nombre).join('\n')}>
+            {f.comprobantes.length} {f.comprobantes.length === 1 ? 'comprobante' : 'comprobantes'}</Tag>}
           {f.aviso && <Typography.Text type="warning">{f.aviso}</Typography.Text>}
+          {f.sinComprobante > 0 && <Typography.Text type="warning">{f.sinComprobante === 1 ? '1 transferencia sin comprobante' : `${f.sinComprobante} transferencias sin comprobante`}</Typography.Text>}
         </Space>
       ),
     },
     {
       title: 'Resultado', key: 'r', width: 200, render: (_: unknown, f) => f.resultado
         ? <Typography.Text type={f.resultado.ok ? 'success' : 'danger'} style={{ width: 200 }} ellipsis={{ tooltip: f.resultado.texto }}>{f.resultado.texto}</Typography.Text>
-        : f.enviado && <Typography.Text type="secondary">enviado el {fecha(f.enviado.slice(0, 10))}</Typography.Text>,
+        : f.enviado && <Typography.Text type="secondary">enviado el {fecha(f.enviado.slice(0, 10))}{f.nuevos && ' · comprobantes nuevos'}</Typography.Text>,
     },
   ];
   return (
@@ -495,7 +498,8 @@ export function FormLoteMails({ mes, alCerrar }: { mes?: string; alCerrar: () =>
       </dl>
       <Typography.Text strong>Propietarios</Typography.Text>
       <Typography.Paragraph type="secondary" style={{ margin: '0 0 8px' }}>
-        Un mail a cada uno, a todos sus mails, con la liquidación de cada depto y las facturas del mes. Los que ya recibieron el mail quedan sin marcar.
+        Un mail a cada uno, a todos sus mails, con la liquidación de cada depto, las facturas y los comprobantes de transferencia del mes.
+        Los que ya recibieron el mail quedan sin marcar, salvo que se les haya sumado un comprobante después.
       </Typography.Paragraph>
       <Table<FilaMail> size="small" pagination={false} rowKey="propietarioId" loading={!filas} dataSource={filas} columns={columnas}
         locale={{ emptyText: 'Este mes no tiene liquidaciones cerradas.' }} style={{ marginBottom: 12 }} />
