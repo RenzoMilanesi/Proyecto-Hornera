@@ -554,7 +554,14 @@ test('factura libre: un timeout pide revisar la próxima libre del emisor, no la
   falso.estado.cae = 'timeout';
   await conApi(async (llamar) => {
     await llamar('POST', 'terceros', TERCERO);
-    assert.equal((await llamar('POST', 'facturas/libre', libre())).status, 502);
+    falso.estado.sinRedUltimo = true;  // se corta antes de pedir el CAE: no se emitió
+    assert.match((await llamar('POST', 'facturas/libre', libre())).body.error, /^Sin conexión con ARCA: la factura no se emitió\. Probá de nuevo en un rato desde Nueva factura\.$/);
+    falso.estado.sinRedUltimo = false;
+    const r0 = await llamar('POST', 'facturas/libre', libre());
+    assert.equal(r0.status, 502);
+    // Una libre no tiene pago ni queda pendiente en Transferencias (plan 096).
+    assert.doesNotMatch(r0.body.error, /pago|Transferencias/);
+    assert.match(r0.body.error, /puede haber autorizado la factura.*Nueva factura/);
     falso.estado.cae = 'ok';
     falso.estado.ultimo = 8;  // ARCA sí la había autorizado
     const p = await pagar(llamar, 1000000);

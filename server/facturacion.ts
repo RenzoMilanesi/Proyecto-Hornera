@@ -311,8 +311,15 @@ async function autorizar(db: DatabaseSync, e: Emisor, keyPem: string, c: {
       sello(),
     ).lastInsertRowid);
   // Un ticket que ARCA no acepta se borra para que el próximo intento pida otro.
+  // Sin pago (factura libre y su NC, plan 096) el texto de arca.ts ("el pago quedó registrado… Transferencias") no aplica:
+  // no queda pendiente en ningún lado. Con request, el corte fue al pedir el CAE y ARCA pudo haberlo autorizado.
   const fallo = (err: unknown, fecha: string, request: string | null = null) => {
     if (esErrorDeToken(err)) descartarTicket(db, e);
+    if (c.movimiento_id === null && err instanceof ErrorArca && err.tipo === 'red') {
+      const que = c.asociado ? 'la nota de crédito' : 'la factura', donde = c.asociado ? '' : ' desde Nueva factura';
+      err.message = request ? `ARCA no contestó: puede haber autorizado ${que} igual. Antes de reintentar${donde}, mirá en ARCA si quedó.`
+        : `Sin conexión con ARCA: ${que} no se emitió. Probá de nuevo en un rato${donde}.`;
+    }
     if (err instanceof ErrorArca && err.tipo !== 'config') guardar({ estado: 'rechazado', fecha, motivo: err.message, request });
     return err;
   };
