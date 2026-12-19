@@ -9,7 +9,7 @@ import { consultarComprobante, ErrorArca, esErrorDeToken, solicitarCAE, ultimoAu
 import { hoyLocal, type Fetch } from './cotizacion.ts';
 import { descartarTicket, emisorConClave, ticketAcceso, type AlmacenClaves, type Emisor } from './emisores.ts';
 import { externaDePago, facturasExternas } from './misComprobantes.ts';
-import { leerTercero } from './terceros.ts';
+import { leerTercero, listarTerceros } from './terceros.ts';
 import { COND_IVA, desglosarIva, fechaArca, fechaComprobante, isoDeArca, LETRA_CBTE, NOMBRE_CBTE, notaCreditoDe, qrArca, restarDias, tipoComprobante, type CondicionIva, type Importes } from './fiscal.ts';
 
 interface Pago {
@@ -487,3 +487,13 @@ export function facturasDeLiquidacion(db: DatabaseSync, periodoId: number, depto
       AND (c.ambiente = 'produccion' OR NOT EXISTS (SELECT 1 FROM emisor WHERE activo = 1 AND ambiente = 'produccion'))
       ORDER BY c.fecha, c.id`).all(periodoId, deptoId) as { id: number }[]).map((x) => datosComprobante(db, x.id));
 }
+
+/** A quién se le puede hacer una factura libre (plan 095): los terceros y los propietarios activos, con o sin datos fiscales. */
+export function receptoresLibre(db: DatabaseSync) {
+  const propietarios = (db.prepare(`SELECT id, nombre, fiscal_razon_social AS razon_social, fiscal_doc_nro AS doc_nro,
+      fiscal_razon_social IS NOT NULL AND fiscal_doc_tipo IS NOT NULL AND fiscal_doc_nro IS NOT NULL AND fiscal_condicion_iva IS NOT NULL AS completo
+      FROM propietario WHERE activo = 1 ORDER BY nombre`).all() as { id: number; nombre: string; razon_social: string | null; doc_nro: string | null; completo: number }[])
+    .map((p) => ({ ...p, completo: !!p.completo }));
+  return { terceros: listarTerceros(db), propietarios };
+}
+export type ReceptoresLibre = ReturnType<typeof receptoresLibre>;

@@ -215,6 +215,21 @@ Lo hace cada uno con su clave fiscal; el detalle está en el manual del certific
    Auditoría queda "Facturado según ARCA: … → $ …".
 7. Un emisor en homologación no tiene barra (dice "homologación") y sus facturas de prueba no suman.
 
+### Factura libre (plan 095), en la carpeta de prueba con un emisor en homologación
+1. Comprobantes → **Nueva factura** → **+ Nuevo tercero**: un CUIT con el último dígito cambiado avisa "CUIT inválido";
+   con el CUIT bien, Guardar lo deja elegido como receptor. Repetir el mismo CUIT: "Ya hay un tercero con ese CUIT/DNI".
+   El CUIT de un propietario: "elegilo como propietario".
+2. En el receptor, los propietarios sin datos fiscales salen grises y no se pueden elegir.
+3. Servicios, descripción "Limpieza extra" y $ 10.000 → **Emitir**: la ventana se cierra y la factura aparece en el mes con
+   depto "—", el receptor y la descripción debajo, marca "prueba".
+4. **PDF**: el receptor es el tercero, el detalle es la descripción y sale el período. Repetir con **Productos**: el PDF no
+   tiene período ni vencimiento, y la fecha no deja ir más de 5 días atrás.
+5. Una fecha mañana no se puede elegir. Una fecha anterior a la última factura de ese emisor: error "la fecha no puede ser
+   anterior" y no queda nada guardado.
+6. **Nota de crédito** en la factura libre → Emitir: aparece la NC y la factura queda "anulada por NC" (el botón desaparece).
+7. Sin internet al emitir: error en la ventana. Si dice que hay que revisar ARCA, el botón pasa a "Ya lo revisé: emitir igual".
+8. Herramientas → Auditoría: el alta del tercero y la factura, con el receptor.
+
 ### Mandar las liquidaciones por mail (plan 084)
 Antes, una vez: en la cuenta de Gmail de la oficina activar la **verificación en dos pasos** y crear una
 **contraseña de aplicación** en myaccount.google.com/apppasswords (son 16 letras; sirven solo para la app).

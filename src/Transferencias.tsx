@@ -117,12 +117,12 @@ export function FormSaldado({ s, alCerrar }: { s?: Saldar; alCerrar: (guardado: 
   );
 }
 
-interface EmisorLista {
+export interface EmisorLista {
   id: number; nombre: string; ambiente: 'homologacion' | 'produccion'; activo: number; certificado: { vence: string } | null; tiene_clave: boolean;
   tope: number | null; facturado_anio: number;   // centavos, desde el 01/01 (plan 093)
 }
 // El tope del monotributo solo se mira en producción: una factura de homologación es de prueba y no suma.
-const conTope = (e?: EmisorLista): e is EmisorLista & { tope: number } => !!e && e.ambiente === 'produccion' && !!e.tope;
+export const conTope = (e?: EmisorLista): e is EmisorLista & { tope: number } => !!e && e.ambiente === 'produccion' && !!e.tope;
 const anio = () => hoy().slice(0, 4);
 interface Propuesta {
   ofrece: boolean; motivo?: string; honorarios: number; facturado?: number; propuesto?: number;
@@ -522,7 +522,8 @@ export function FormLoteMails({ mes, alCerrar }: { mes?: string; alCerrar: () =>
 // Factura de un pago anulado que sigue vigente: la anula una nota de crédito (plan 031).
 export type FacturaNC = Pick<FacturaDePago, 'id' | 'punto_venta' | 'importe' | 'ambiente' | 'emisor'> & { numero: number };
 
-export function FormNotaCredito({ nc, alCerrar }: { nc?: { factura: FacturaNC; codigo: string }; alCerrar: (cambio: boolean) => void }) {
+// `libre`: la de una factura libre (plan 095), que no tiene pago ni depto.
+export function FormNotaCredito({ nc, alCerrar }: { nc?: { factura: FacturaNC; codigo: string; libre?: boolean }; alCerrar: (cambio: boolean) => void }) {
   const [error, setError] = useState<string>();
   const [revisar, setRevisar] = useState(false);
   const [intento, setIntento] = useState(false);
@@ -547,14 +548,15 @@ export function FormNotaCredito({ nc, alCerrar }: { nc?: { factura: FacturaNC; c
       cancelText="Ahora no" onOk={emitir} onCancel={() => alCerrar(intento)} width={560} confirmLoading={emitiendo} destroyOnHidden>
       {nc && f && (
         <dl className="ficha">
-          <dt>Depto</dt><dd><b>{nc.codigo}</b></dd>
+          <dt>{nc.libre ? 'Receptor' : 'Depto'}</dt><dd><b>{nc.codigo}</b></dd>
           <dt>Factura</dt><dd><b>{numeroCbte(f.punto_venta, f.numero)}</b> · {f.emisor}{f.ambiente === 'homologacion' && <> <Tag>homologación</Tag></>}</dd>
           <dt>Importe</dt><dd><Typography.Text strong style={{ fontSize: 18 }}>{pesos(f.importe)}</Typography.Text></dd>
         </dl>
       )}
       <Typography.Paragraph type="secondary" style={{ margin: '0 0 8px' }}>
-        El pago se anuló pero la factura sigue vigente en ARCA. La nota de crédito la anula por el mismo importe y período.
-        Si se saltea, el pago queda marcado "pago anulado, factura vigente" hasta emitirla.
+        {nc?.libre ? 'La nota de crédito anula la factura entera, por el mismo importe y receptor. Para corregirla, después se hace otra factura.'
+          : 'El pago se anuló pero la factura sigue vigente en ARCA. La nota de crédito la anula por el mismo importe y período. '
+            + 'Si se saltea, el pago queda marcado "pago anulado, factura vigente" hasta emitirla.'}
       </Typography.Paragraph>
       {error && <Alert type="error" showIcon title={error} />}
     </Modal>

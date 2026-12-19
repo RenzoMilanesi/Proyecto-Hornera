@@ -13,7 +13,7 @@ interface Fiscal {
 interface Pago { cbu: string | null; es_hornera: number; mails: string | null; moneda_liquidacion: 'ARS' | 'USD'; comision_cobro_usd_pct: number }
 interface Padron { razon_social: string | null; doc_tipo: 80; doc_nro: string; condicion_iva: string | null; domicilio: string | null; estado_clave: string | null; dni: string | null }
 
-const CONDICIONES = [
+export const CONDICIONES = [
   { value: 'responsable_inscripto', label: 'Responsable inscripto' },
   { value: 'monotributista', label: 'Monotributista' },
   { value: 'exento', label: 'Exento' },

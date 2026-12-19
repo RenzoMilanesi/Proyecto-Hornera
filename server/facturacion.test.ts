@@ -445,6 +445,10 @@ test('factura libre: a un tercero (servicios) y a un propietario (productos), en
   const falso = arcaFalso();
   const db = await conApi(async (llamar, db) => {
     assert.equal((await llamar('POST', 'terceros', TERCERO)).status, 200);
+    db.exec(`INSERT INTO propietario(nombre) VALUES ('Sin Fiscal')`);
+    const rec = (await llamar('GET', 'facturas/receptores')).body;
+    assert.deepEqual([rec.terceros.map((t: any) => t.razon_social), rec.propietarios.map((p: any) => [p.nombre, p.completo])],
+      [['Empresa Ficticia SA'], [['Propietario Uno', true], ['Sin Fiscal', false]]]);
     const a = await llamar('POST', 'facturas/libre', libre({ descripcion: '  Limpieza extra  ' }));
     assert.equal(a.status, 200, a.body.error);
     assert.deepEqual([a.body.numero, a.body.fecha], [8, hoyLocal()]);

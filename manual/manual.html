@@ -645,11 +645,26 @@ conservan las suyas.</p>
 </figure>
 <ul>
   <li>Las facturas y notas de crédito emitidas desde Hornera y los <b>rechazos</b> todavía pendientes. Arriba, el neto del mes de cada emisor.</li>
-  <li>Filtros en las columnas (tipo de comprobante o rechazados, depto, propietario, emisor) y buscador por depto, propietario o número.</li>
+  <li>Filtros en las columnas (tipo de comprobante o rechazados, depto, receptor, emisor) y buscador por depto, receptor, detalle o número.</li>
   <li>Marcas: <i>anulada por NC</i>, <i>anula FC</i>, <i>pago anulado</i> y <i>prueba</i> (homologación).</li>
   <li>Botones: <span class="boton">PDF</span>, <span class="boton">Reintentar</span> (un rechazo), <span class="boton">Emitir nota de crédito</span>
-    (la factura de un pago anulado) y <span class="boton">Ver detalle</span>, con lo que se le pidió a ARCA y lo que respondió.</li>
+    (la factura de un pago anulado), <span class="boton">Nota de crédito</span> (una factura libre) y <span class="boton">Ver detalle</span>, con lo que se le pidió a ARCA y lo que respondió.</li>
 </ul>
+<h2>Nueva factura (factura libre)</h2>
+<p>Para facturar algo que no son los honorarios de un pago: una limpieza extra, un servicio a una empresa, un producto.
+<span class="boton">Nueva factura</span> abre la ventana:</p>
+<ul>
+  <li><b>Receptor</b>: un <i>tercero</i> (empresa o persona que no es propietario) o un propietario, siempre con CUIT o DNI.
+    <span class="boton">+ Nuevo tercero</span> lo da de alta ahí mismo (razón social, CUIT o DNI, condición frente al IVA y domicilio);
+    un CUIT mal tipeado se avisa enseguida. <span class="boton">Editar tercero</span> corrige sus datos. Un propietario sin datos fiscales
+    aparece gris: se completan en Propietarios.</li>
+  <li><b>Comprobante</b>: el emisor (con la barra del tope del monotributo, como al facturar un pago), <i>Productos</i> o <i>Servicios</i> y la
+    fecha: hoy, o hasta 5 días antes (productos) o 10 (servicios); nunca posterior. Con Servicios va el período (por defecto, el mes de la fecha).</li>
+  <li><b>Detalle</b>: una descripción, que sale en el PDF, y el importe en pesos.</li>
+</ul>
+<p>Al emitir, la factura aparece en la lista con depto "—" y la descripción debajo del receptor. Si ARCA la rechaza, el motivo queda en la
+ventana y no se guarda nada: se corrige y se vuelve a emitir. Para anularla, <span class="boton">Nota de crédito</span>: va por el total,
+y si había que corregirla se hace otra factura. Las facturas libres suman al tope del monotributo como cualquier otra.</p>
 <h2>En ARCA (Mis Comprobantes)</h2>
 <figure>
   <img src="img/comprobantes-arca.png">
