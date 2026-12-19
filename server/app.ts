@@ -24,6 +24,7 @@ import { elasticidadDelMes, evolucion, resumenDelMes, resumenHornera } from './r
 import { borrarEmisor, cargarCertificado, crearEmisor, editarEmisor, listarEmisores, probarEmisor, type AlmacenClaves } from './emisores.ts';
 import { ErrorArca } from './arca.ts';
 import { desvincular, importarMisComprobantes, listarMisComprobantes, vincular } from './misComprobantes.ts';
+import { crearTercero, editarTercero, listarTerceros } from './terceros.ts';
 import { aFacturar, datosComprobante, detalleComprobante, emitir, ErrorRevisar, facturaVigente, listarComprobantes, notaCredito, propuesta } from './facturacion.ts';
 import { datosDePago, datosFiscales, guardarDatosDePago, guardarDatosFiscales, guardarFiscalesDelExcel, padronDePropietario } from './propietarios.ts';
 import { rutasBackup, type Sistema } from './backup.ts';
@@ -609,6 +610,10 @@ export function crearApp(db: DatabaseSync, version: string, opciones: { credenci
   // ---- Datos fiscales del propietario (receptor de las facturas, plan 031)
   app.get('/api/propietarios/:id/pago', (req, res) => intentar(res, () => datosDePago(db, Number(req.params.id))));
   app.put('/api/propietarios/:id/pago', (req, res) => intentar(res, () => guardarDatosDePago(db, Number(req.params.id), req.body)));
+  // ---- Terceros: receptores de la factura libre (plan 095)
+  app.get('/api/terceros', (_req, res) => { res.json(listarTerceros(db)); });
+  app.post('/api/terceros', (req, res) => intentar(res, () => crearTercero(db, req.body)));
+  app.put('/api/terceros/:id', (req, res) => intentar(res, () => editarTercero(db, Number(req.params.id), req.body)));
   app.get('/api/propietarios/:id/fiscal', (req, res) => intentar(res, () => datosFiscales(db, Number(req.params.id))));
   app.put('/api/propietarios/:id/fiscal', (req, res) => intentar(res, () => guardarDatosFiscales(db, Number(req.params.id), req.body)));
   app.post('/api/propietarios/:id/padron', async (req, res) => {

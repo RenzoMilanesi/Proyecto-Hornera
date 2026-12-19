@@ -65,14 +65,19 @@ export function guardarFiscalesDelExcel(db: DatabaseSync): number {
   return n;
 }
 
-/** Se puede guardar incompleto (sin todo no se factura), pero lo que se carga tiene que ser válido. */
-export function guardarDatosFiscales(db: DatabaseSync, id: number, cuerpo: unknown) {
-  const antes = leer(db, id);
+/**
+ * Datos fiscales de un receptor (propietario o tercero). Lo que se carga tiene que ser válido; con `completo`
+ * además no falta nada de lo que se necesita para facturar (el domicilio es opcional).
+ */
+export function validarFiscal(cuerpo: unknown, { completo }: { completo: boolean }) {
   const b = (cuerpo ?? {}) as Record<string, unknown>;
   const f = {
-    razon_social: texto(b.razon_social), doc_tipo: b.doc_tipo == null ? null : Number(b.doc_tipo),
+    razon_social: texto(b.razon_social), doc_tipo: b.doc_tipo == null || b.doc_tipo === '' ? null : Number(b.doc_tipo),
     doc_nro: digitos(b.doc_nro) || null, condicion_iva: texto(b.condicion_iva), domicilio: texto(b.domicilio),
   };
+  if (completo && !f.razon_social) throw new Error('Falta la razón social.');
+  if (completo && !(f.doc_tipo && f.doc_nro)) throw new Error('Falta el CUIT o DNI.');
+  if (completo && !f.condicion_iva) throw new Error('Elegí la condición frente al IVA.');
   if (f.doc_tipo !== null && f.doc_tipo !== 80 && f.doc_tipo !== 96) throw new Error('El tipo de documento es CUIT o DNI.');
   if (f.doc_nro && !f.doc_tipo) throw new Error('Elegí el tipo de documento.');
   if (f.doc_tipo === 80 && !validarCuit(f.doc_nro)) throw new Error(CUIT_INVALIDO);
@@ -82,6 +87,13 @@ export function guardarDatosFiscales(db: DatabaseSync, id: number, cuerpo: unkno
   if ((f.condicion_iva === 'responsable_inscripto' || f.condicion_iva === 'monotributista') && f.doc_tipo === 96) {
     throw new Error('Un responsable inscripto o monotributista se identifica con CUIT, no con DNI.');
   }
+  return f;
+}
+
+/** Se puede guardar incompleto (sin todo no se factura), pero lo que se carga tiene que ser válido. */
+export function guardarDatosFiscales(db: DatabaseSync, id: number, cuerpo: unknown) {
+  const antes = leer(db, id);
+  const f = validarFiscal(cuerpo, { completo: false });
   db.prepare(`UPDATE propietario SET fiscal_razon_social = :razon_social, fiscal_doc_tipo = :doc_tipo, fiscal_doc_nro = :doc_nro,
       fiscal_condicion_iva = :condicion_iva, fiscal_domicilio = :domicilio WHERE id = :id`).run({ ...f, id });
   auditar(db, 'propietario', id, 'modificacion', {

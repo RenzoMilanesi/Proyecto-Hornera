@@ -44,7 +44,7 @@ export function auditar(db: DatabaseSync, tabla: string, id: number | null, acci
 
 const TIPOS: Record<string, string> = {
   movimiento: 'Movimiento', reserva: 'Reserva', periodo: 'Mes', depto: 'Depto', cuenta: 'Cuenta',
-  medio_pago: 'Medio de pago', emisor: 'Emisor', propietario: 'Propietario', comprobante: 'Factura',
+  medio_pago: 'Medio de pago', emisor: 'Emisor', propietario: 'Propietario', tercero: 'Tercero', comprobante: 'Factura',
   comprobante_arca: 'Comprobante de ARCA', stays: 'Traer mes de Stays', excel: 'Excel mensual', gastos: 'Gastos varios',
   gasto_ajeno: 'Gasto personal', liquidacion: 'Saldado por fuera', terminal: 'Terminal', depto_clave: 'Clave del depto',
   depto_servicio: 'Servicio del depto', depto_contacto: 'Contacto del depto', liquidacion_limpieza: 'Limpieza',
@@ -124,7 +124,9 @@ const REFERENCIA = `CASE a.tabla
       WHEN 'liquidacion' THEN (SELECT d.codigo || ' · ' || p.mes FROM liquidacion l JOIN depto d ON d.id = l.depto_id
         JOIN periodo p ON p.id = l.periodo_id WHERE l.id = a.registro_id)
       WHEN 'depto_clave' THEN (SELECT d.codigo || ' · ' || k.nombre FROM depto_clave k JOIN depto d ON d.id = k.depto_id WHERE k.id = a.registro_id)
-      WHEN 'comprobante' THEN (SELECT d.codigo FROM comprobante c JOIN depto d ON d.id = c.depto_id WHERE c.id = a.registro_id)
+      WHEN 'tercero' THEN (SELECT razon_social FROM tercero WHERE id = a.registro_id)
+      WHEN 'comprobante' THEN (SELECT COALESCE(d.codigo, json_extract(c.receptor_json, '$.razon_social')) FROM comprobante c
+        LEFT JOIN depto d ON d.id = c.depto_id WHERE c.id = a.registro_id)
       WHEN 'terminal' THEN (SELECT nombre FROM terminal WHERE id = a.registro_id)
       WHEN 'liquidacion_limpieza' THEN (SELECT strftime('%d/%m', desde) || '–' || strftime('%d/%m/%Y', hasta) FROM liquidacion_limpieza WHERE id = a.registro_id)
     END AS referencia`;
