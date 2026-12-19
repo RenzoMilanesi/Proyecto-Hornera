@@ -231,7 +231,7 @@ test('una base del esquema 1 migrada queda igual que una base nueva', (t) => {
   const actual = readFileSync(new URL('../schema.sql', import.meta.url), 'utf8');
   const v1 = actual
     .replace(/^\s*(-- Datos para facturarle|-- que vienen del Excel en texto libre|fiscal_).*\r?\n/gm, '')
-    .replace(/CREATE TABLE (emisor|comprobante|comprobante_arca) \([^;]*;/g, '')
+    .replace(/CREATE TABLE (emisor|comprobante|comprobante_arca|tercero) \([^;]*;/g, '') // y la 34 → 35 (tercero)
     .replace(/CREATE (UNIQUE )?INDEX (ix|uq)_cbte_[^;]*;/g, '')
     .replace(/CREATE TABLE terminal \([^;]*;/, '')
     .replace(/^\s*conversion_usd .*\r?\n/m, '')
@@ -631,6 +631,7 @@ test('migración 31 → 32: el comprobante de cada movimiento sigue ligado y los
     .replace(/CREATE TABLE adjunto_movimiento \([^;]*;|CREATE INDEX ix_adjunto_mov_[^;]*;/g, '')
     .replace(/(\n\s*bytes\s+INTEGER NOT NULL,)/, '$1\n    movimiento_id INTEGER REFERENCES movimiento(id) ON DELETE SET NULL,')
     .replace(/,\s*\n\s*tope\s+INTEGER CHECK [^]*?(?=\n\) STRICT;)/, '') // 32 → 33 y 33 → 34
+    .replace(/CREATE TABLE tercero \([^;]*;/, '') // 34 → 35 (comprobante ya tiene la forma nueva: la migración lo copia igual)
     + `CREATE INDEX ix_adjunto_movimiento ON adjunto(movimiento_id);
     INSERT INTO periodo(mes, fecha_inicio, fecha_cierre_reservas, fecha_corte_gastos, fecha_pago, costo_hora_limpieza, servicio_limpieza,
       servicio_lavanderia, prestamo_blanqueria, gestion_operativa, mantenimiento, tarifa_base, adicional_huesped, cargo_tramo_1, cargo_tramo_2, cm_fee_usd)
@@ -648,6 +649,45 @@ test('migración 31 → 32: el comprobante de cada movimiento sigue ligado y los
   db.close();
 });
 
+test('migración 34 → 35: las facturas de pagos pasan igual y después entra una factura libre (plan 095)', (t) => {
+  const ruta = join(temporal(t), 'vieja.db');
+  const vieja = new DatabaseSync(ruta);
+  // El esquema 34 es el actual sin tercero y con el comprobante de antes: atado a un pago, siempre de servicios.
+  const actual = readFileSync(new URL('../schema.sql', import.meta.url), 'utf8').replace(/CREATE TABLE tercero \([^;]*;/, '');
+  const nueva = actual.match(/CREATE TABLE comprobante \([^;]*;/)![0];
+  const v34 = nueva
+    .replace(/^\s*(tercero_id|concepto|descripcion) .*\r?\n/gm, '')
+    .replace(/,\s*\n\s*-- Servicios lleva[^]*?(?=\n\) STRICT;)/, '')
+    .replace(/^(\s*(periodo_id|depto_id|propietario_id|movimiento_id)\s+INTEGER) REFERENCES/gm, '$1 NOT NULL REFERENCES')
+    .replace(/^(\s*serv_(desde|hasta)\s+TEXT) /gm, '$1    NOT NULL ');
+  assert.notEqual(v34, nueva);
+  vieja.exec(actual.replace(nueva, v34) + `
+    INSERT INTO propietario(nombre) VALUES ('Propietario Uno');
+    INSERT INTO depto(codigo, nombre, propietario_id) VALUES ('AAA', 'Depto A', 1);
+    INSERT INTO periodo(mes, fecha_inicio, fecha_cierre_reservas, fecha_corte_gastos, fecha_pago, costo_hora_limpieza, servicio_limpieza,
+      servicio_lavanderia, prestamo_blanqueria, gestion_operativa, mantenimiento, tarifa_base, adicional_huesped, cargo_tramo_1, cargo_tramo_2, cm_fee_usd)
+      VALUES ('2026-04','2026-04-01','2026-05-01','2026-04-28','2026-05-10',1,1,1,1,1,1,1,1,1,1,0);
+    INSERT INTO movimiento(periodo_id, fecha, depto_id, tipo, importe_ars, creado_en) VALUES (1, '2026-05-10', 1, 'liquidacion', -100000, 'x');
+    INSERT INTO emisor(nombre, razon_social, cuit, condicion_iva, punto_venta) VALUES ('Emisor Uno', 'Emisor Uno', '20111111112', 'monotributista', 3);
+    INSERT INTO comprobante(id, periodo_id, depto_id, propietario_id, movimiento_id, emisor_id, cbte_tipo, punto_venta, numero, cae, cae_vencimiento,
+      fecha, serv_desde, serv_hasta, importe, receptor_json, estado, ambiente, asociado_id, creado_en) VALUES
+      (7, 1, 1, 1, 1, 1, 11, 3, 1, '75123456789012', '2026-05-20', '2026-05-10', '2026-04-01', '2026-04-30', 20000, '{}', 'aprobado', 'produccion', NULL, 'x'),
+      (9, 1, 1, 1, 1, 1, 13, 3, 1, '75123456789013', '2026-05-21', '2026-05-11', '2026-04-01', '2026-04-30', 20000, '{}', 'aprobado', 'produccion', 7, 'x');
+    PRAGMA user_version = 34;`);
+  vieja.close();
+
+  const db = abrirDb(ruta);
+  assert.deepEqual(db.prepare('SELECT id, movimiento_id, concepto, asociado_id, serv_desde FROM comprobante ORDER BY id').all().map((x) => ({ ...x })), [
+    { id: 7, movimiento_id: 1, concepto: 2, asociado_id: null, serv_desde: '2026-04-01' },
+    { id: 9, movimiento_id: 1, concepto: 2, asociado_id: 7, serv_desde: '2026-04-01' },
+  ]);
+  assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+  db.exec(`INSERT INTO tercero(razon_social, doc_tipo, doc_nro, condicion_iva, creado_en) VALUES ('Empresa Ficticia SA', 80, '30111111118', 'responsable_inscripto', 'x');
+    INSERT INTO comprobante(tercero_id, emisor_id, cbte_tipo, concepto, punto_venta, fecha, importe, descripcion, receptor_json, estado, ambiente, creado_en)
+      VALUES (1, 1, 11, 1, 3, '2026-05-12', 5000, 'Limpieza extra', '{}', 'rechazado', 'produccion', 'x')`);
+  db.close();
+});
+
 test('migración 21 → 22: los sellos pasan a ISO con offset y los UTC a hora local', (t) => {
   const ruta = join(temporal(t), 'vieja.db');
   const vieja = new DatabaseSync(ruta);
@@ -660,7 +700,8 @@ test('migración 21 → 22: los sellos pasan a ISO con offset y los UTC a hora l
     .replace(/^\s*(-- 1 = sus gastos de depto van a Costos|es_costo |-- Gasto que va a Costos|-- Marcar un concepto después).*\r?\n/gm, '') // 30 → 31
     .replace(/CREATE TRIGGER tr_mov_es_costo_[\s\S]*?END;/g, '')
     .replace(/CREATE VIEW v_pago_liquidable AS[\s\S]*?\) x;/, '')
-    .replace(/,\s*\n\s*tope\s+INTEGER CHECK [^]*?(?=\n\) STRICT;)/, '')); // 32 → 33 y 33 → 34
+    .replace(/,\s*\n\s*tope\s+INTEGER CHECK [^]*?(?=\n\) STRICT;)/, '') // 32 → 33 y 33 → 34
+    .replace(/CREATE TABLE tercero \([^;]*;/, '')); // 34 → 35
   vieja.exec(`
     INSERT INTO periodo(mes, fecha_inicio, fecha_cierre_reservas, fecha_corte_gastos, fecha_pago, costo_hora_limpieza, servicio_limpieza,
       servicio_lavanderia, prestamo_blanqueria, gestion_operativa, mantenimiento, tarifa_base, adicional_huesped, cargo_tramo_1, cargo_tramo_2, cm_fee_usd)

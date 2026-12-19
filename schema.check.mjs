@@ -146,6 +146,30 @@ falla(cbte('rechazado', 'NULL', 'NULL', 13), 'ck_comprobante_nc');
 falla(cbte('rechazado', 'NULL', 'NULL', 11, 1), 'ck_comprobante_nc');
 run(cbte('rechazado', 'NULL', 'NULL', 13, 1));
 
+// Factura libre (plan 095): sin pago, mes ni depto; a un propietario o a un tercero, con descripción
+run(`INSERT INTO tercero(razon_social, doc_tipo, doc_nro, condicion_iva, creado_en) VALUES ('Empresa Ficticia SA', 80, '30111111118', 'responsable_inscripto', 'x')`);
+falla(`INSERT INTO tercero(razon_social, doc_tipo, doc_nro, condicion_iva, creado_en) VALUES ('Otra', 80, '30111111118', 'monotributista', 'x')`, 'UNIQUE');
+falla(`INSERT INTO tercero(razon_social, doc_tipo, doc_nro, condicion_iva, creado_en) VALUES ('Otra', 99, '0', 'consumidor_final', 'x')`, 'CHECK');
+falla(`INSERT INTO tercero(razon_social, doc_tipo, doc_nro, condicion_iva, creado_en) VALUES (' ', 96, '12345678', 'consumidor_final', 'x')`, 'CHECK');
+falla(`INSERT INTO tercero(razon_social, doc_tipo, doc_nro, condicion_iva, creado_en) VALUES ('Otra', 96, '12.345.678', 'consumidor_final', 'x')`, 'CHECK');
+const libre = ({ mov = 'NULL', periodo = 'NULL', depto = 'NULL', prop = 'NULL', tercero = 1, concepto = 2, desde = `'2026-05-01'`, hasta = `'2026-05-31'`, desc = `'Limpieza extra'` } = {}) =>
+  `INSERT INTO comprobante(periodo_id, depto_id, propietario_id, tercero_id, movimiento_id, emisor_id, cbte_tipo, concepto, punto_venta, fecha,
+    serv_desde, serv_hasta, importe, descripcion, receptor_json, estado, ambiente, creado_en)
+    VALUES (${periodo}, ${depto}, ${prop}, ${tercero}, ${mov}, 1, 11, ${concepto}, 3, '2026-05-10', ${desde}, ${hasta}, 5000, ${desc}, '{}', 'rechazado', 'homologacion', 'x')`;
+run(libre());
+run(libre({ prop: 1, tercero: 'NULL', concepto: 1, desde: 'NULL', hasta: 'NULL' }));
+falla(libre({ prop: 1 }), 'ck_comprobante_origen');                      // propietario y tercero a la vez
+falla(libre({ tercero: 'NULL' }), 'ck_comprobante_origen');              // sin receptor
+falla(libre({ desc: 'NULL' }), 'ck_comprobante_origen');
+falla(libre({ desc: `'  '` }), 'ck_comprobante_origen');
+falla(libre({ periodo: 1, depto: 1 }), 'ck_comprobante_origen');         // libre con mes y depto
+falla(libre({ mov: pagoId, periodo: 1, depto: 1, prop: 1, tercero: 'NULL' }), 'ck_comprobante_origen'); // de pago con descripción
+falla(libre({ mov: pagoId, periodo: 1, depto: 1, prop: 1, tercero: 'NULL', desc: 'NULL', concepto: 1, desde: 'NULL', hasta: 'NULL' }), 'ck_comprobante_origen'); // de pago, productos
+falla(libre({ concepto: 1 }), 'ck_comprobante_servicio');                // productos con período
+falla(libre({ desde: 'NULL', hasta: 'NULL' }), 'ck_comprobante_servicio'); // servicios sin período
+falla(libre({ hasta: 'NULL' }), 'ck_comprobante_servicio');
+falla(libre({ concepto: 3 }), 'CHECK');
+
 // Comprobante importado de Mis Comprobantes: uno por emisor, tipo, punto de venta y número
 const arca = (fecha) => `INSERT INTO comprobante_arca(emisor_id, fecha, cbte_tipo, punto_venta, numero, numero_hasta, importe, importado_en)
   VALUES (1, '${fecha}', 11, 1, 316, 316, 12227810, 'x')`;

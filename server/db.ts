@@ -523,6 +523,69 @@ LEFT JOIN (SELECT cuenta_id, MIN(fecha) AS desde FROM movimiento
   // 33 → 34: lo facturado según ARCA al cargar el tope (lo que la app no tiene).
   `ALTER TABLE emisor ADD COLUMN facturado_inicial INTEGER CHECK (facturado_inicial IS NULL OR facturado_inicial >= 0);
    ALTER TABLE emisor ADD COLUMN facturado_al TEXT CHECK ((facturado_al IS NULL) = (facturado_inicial IS NULL) AND (facturado_al IS NULL OR date(facturado_al) IS facturado_al));`,
+  // 34 → 35: factura libre (plan 095): terceros y comprobantes sin pago (se rehace comprobante para sacar los NOT NULL).
+  `CREATE TABLE tercero (
+       id             INTEGER PRIMARY KEY,
+       razon_social   TEXT    NOT NULL CHECK (trim(razon_social) <> ''),
+       doc_tipo       INTEGER NOT NULL CHECK (doc_tipo IN (80, 96)),   -- CUIT o DNI
+       doc_nro        TEXT    NOT NULL CHECK (doc_nro <> '' AND doc_nro NOT GLOB '*[^0-9]*'),
+       condicion_iva  TEXT    NOT NULL,                                 -- las de CONDICIONES (propietarios.ts)
+       domicilio      TEXT,
+       creado_en      TEXT    NOT NULL,
+       CONSTRAINT uq_tercero_doc UNIQUE (doc_tipo, doc_nro)
+   ) STRICT;
+   CREATE TABLE comprobante_nueva (
+       id               INTEGER PRIMARY KEY,
+       periodo_id       INTEGER REFERENCES periodo(id),
+       depto_id         INTEGER REFERENCES depto(id),
+       propietario_id   INTEGER REFERENCES propietario(id),
+       tercero_id       INTEGER REFERENCES tercero(id),
+       movimiento_id    INTEGER REFERENCES movimiento(id),   -- el pago que se factura (NULL = factura libre)
+       emisor_id        INTEGER NOT NULL REFERENCES emisor(id),
+       cbte_tipo        INTEGER NOT NULL CHECK (cbte_tipo IN (1, 3, 6, 8, 11, 13)),  -- Fac/NC A, B, C
+       concepto         INTEGER NOT NULL DEFAULT 2 CHECK (concepto IN (1, 2)),       -- de ARCA: 1 productos, 2 servicios
+       punto_venta      INTEGER NOT NULL,
+       numero           INTEGER,                      -- NULL si ARCA rechazó: no consume numeración
+       cae              TEXT,
+       cae_vencimiento  TEXT,
+       fecha            TEXT    NOT NULL CHECK (date(fecha) IS fecha),        -- CbteFch
+       serv_desde       TEXT    CHECK (date(serv_desde) IS serv_desde),       -- NULL con productos
+       serv_hasta       TEXT    CHECK (date(serv_hasta) IS serv_hasta),
+       importe          INTEGER NOT NULL CHECK (importe > 0),               -- centavos ARS, total
+       descripcion      TEXT,                                               -- de una factura libre: va al PDF, no a ARCA
+       receptor_json    TEXT    NOT NULL CHECK (json_valid(receptor_json)), -- copia congelada al emitir
+       estado           TEXT    NOT NULL CHECK (estado IN ('aprobado','rechazado')),
+       ambiente         TEXT    NOT NULL CHECK (ambiente IN ('homologacion','produccion')),
+       motivo           TEXT,                         -- por qué se rechazó
+       observaciones    TEXT,                         -- Obs de ARCA (aprobado con salvedades)
+       request_json     TEXT,                         -- sin <Auth>: el token no se guarda
+       response_json    TEXT,
+       asociado_id      INTEGER REFERENCES comprobante(id),  -- en una NC: la factura que anula
+       creado_en        TEXT    NOT NULL,
+       CONSTRAINT ck_comprobante_estado CHECK (
+           (estado = 'aprobado'  AND numero IS NOT NULL AND cae IS NOT NULL AND cae_vencimiento IS NOT NULL) OR
+           (estado = 'rechazado' AND numero IS NULL     AND cae IS NULL     AND cae_vencimiento IS NULL)),
+       -- Una NC dice qué factura anula, y una factura no anula nada.
+       CONSTRAINT ck_comprobante_nc CHECK ((cbte_tipo IN (3, 8, 13)) = (asociado_id IS NOT NULL)),
+       -- Servicios lleva el período del servicio y productos no.
+       CONSTRAINT ck_comprobante_servicio CHECK ((concepto = 2) = (serv_desde IS NOT NULL) AND (serv_desde IS NULL) = (serv_hasta IS NULL)),
+       -- De un pago (con su mes, depto y propietario) o libre (sin ellos, a un propietario o a un tercero, con descripción).
+       CONSTRAINT ck_comprobante_origen CHECK (
+           (movimiento_id IS NOT NULL AND periodo_id IS NOT NULL AND depto_id IS NOT NULL AND propietario_id IS NOT NULL
+               AND tercero_id IS NULL AND descripcion IS NULL AND concepto = 2) OR
+           (movimiento_id IS NULL AND periodo_id IS NULL AND depto_id IS NULL
+               AND (propietario_id IS NULL) <> (tercero_id IS NULL) AND descripcion IS NOT NULL AND trim(descripcion) <> ''))
+   ) STRICT;
+   INSERT INTO comprobante_nueva(id, periodo_id, depto_id, propietario_id, movimiento_id, emisor_id, cbte_tipo, punto_venta, numero, cae, cae_vencimiento, fecha, serv_desde, serv_hasta, importe, receptor_json, estado, ambiente, motivo, observaciones, request_json, response_json, asociado_id, creado_en)
+   SELECT id, periodo_id, depto_id, propietario_id, movimiento_id, emisor_id, cbte_tipo, punto_venta, numero, cae, cae_vencimiento, fecha, serv_desde, serv_hasta, importe, receptor_json, estado, ambiente, motivo, observaciones, request_json, response_json, asociado_id, creado_en FROM comprobante;
+   DROP TABLE comprobante;
+   PRAGMA legacy_alter_table = ON; -- renombra sin revalidar: la referencia de asociado_id ya dice comprobante
+   ALTER TABLE comprobante_nueva RENAME TO comprobante;
+   PRAGMA legacy_alter_table = OFF;
+   CREATE INDEX ix_cbte_periodo_depto ON comprobante(periodo_id, depto_id);
+   CREATE INDEX ix_cbte_movimiento ON comprobante(movimiento_id);
+   CREATE INDEX ix_cbte_asociado ON comprobante(asociado_id);
+   CREATE UNIQUE INDEX uq_cbte_numero ON comprobante(emisor_id, ambiente, cbte_tipo, punto_venta, numero) WHERE numero IS NOT NULL;`,
 ];
 export const VERSION_ESQUEMA = MIGRACIONES.length + 1;
 

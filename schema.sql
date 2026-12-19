@@ -658,25 +658,41 @@ CREATE TABLE emisor (
     facturado_al       TEXT    CHECK ((facturado_al IS NULL) = (facturado_inicial IS NULL) AND (facturado_al IS NULL OR date(facturado_al) IS facturado_al))
 ) STRICT;
 
+-- A quién se le hace una factura libre, además de los propietarios (plan 095). Sin baja: las facturas copian el receptor.
+CREATE TABLE tercero (
+    id             INTEGER PRIMARY KEY,
+    razon_social   TEXT    NOT NULL CHECK (trim(razon_social) <> ''),
+    doc_tipo       INTEGER NOT NULL CHECK (doc_tipo IN (80, 96)),   -- CUIT o DNI
+    doc_nro        TEXT    NOT NULL CHECK (doc_nro <> '' AND doc_nro NOT GLOB '*[^0-9]*'),
+    condicion_iva  TEXT    NOT NULL,                                 -- las de CONDICIONES (propietarios.ts)
+    domicilio      TEXT,
+    creado_en      TEXT    NOT NULL,
+    CONSTRAINT uq_tercero_doc UNIQUE (doc_tipo, doc_nro)
+) STRICT;
+
 -- Una fila por INTENTO de facturar, aprobado o rechazado (los rechazos quedan para
--- poder contestar "ARCA dijo tal cosa"). Va atada a período + depto y no a
--- liquidacion.id: reabrir un mes borra y recrea sus liquidaciones.
+-- poder contestar "ARCA dijo tal cosa"). La de un pago va atada a período + depto y no a
+-- liquidacion.id: reabrir un mes borra y recrea sus liquidaciones. La factura libre (plan 095)
+-- no tiene pago, mes ni depto: solo su receptor (un propietario o un tercero) y su descripción.
 CREATE TABLE comprobante (
     id               INTEGER PRIMARY KEY,
-    periodo_id       INTEGER NOT NULL REFERENCES periodo(id),
-    depto_id         INTEGER NOT NULL REFERENCES depto(id),
-    propietario_id   INTEGER NOT NULL REFERENCES propietario(id),
-    movimiento_id    INTEGER NOT NULL REFERENCES movimiento(id),   -- el pago que se factura
+    periodo_id       INTEGER REFERENCES periodo(id),
+    depto_id         INTEGER REFERENCES depto(id),
+    propietario_id   INTEGER REFERENCES propietario(id),
+    tercero_id       INTEGER REFERENCES tercero(id),
+    movimiento_id    INTEGER REFERENCES movimiento(id),   -- el pago que se factura (NULL = factura libre)
     emisor_id        INTEGER NOT NULL REFERENCES emisor(id),
     cbte_tipo        INTEGER NOT NULL CHECK (cbte_tipo IN (1, 3, 6, 8, 11, 13)),  -- Fac/NC A, B, C
+    concepto         INTEGER NOT NULL DEFAULT 2 CHECK (concepto IN (1, 2)),       -- de ARCA: 1 productos, 2 servicios
     punto_venta      INTEGER NOT NULL,
     numero           INTEGER,                      -- NULL si ARCA rechazó: no consume numeración
     cae              TEXT,
     cae_vencimiento  TEXT,
     fecha            TEXT    NOT NULL CHECK (date(fecha) IS fecha),        -- CbteFch
-    serv_desde       TEXT    NOT NULL CHECK (date(serv_desde) IS serv_desde),
-    serv_hasta       TEXT    NOT NULL CHECK (date(serv_hasta) IS serv_hasta),
+    serv_desde       TEXT    CHECK (date(serv_desde) IS serv_desde),       -- NULL con productos
+    serv_hasta       TEXT    CHECK (date(serv_hasta) IS serv_hasta),
     importe          INTEGER NOT NULL CHECK (importe > 0),               -- centavos ARS, total
+    descripcion      TEXT,                                               -- de una factura libre: va al PDF, no a ARCA
     receptor_json    TEXT    NOT NULL CHECK (json_valid(receptor_json)), -- copia congelada al emitir
     estado           TEXT    NOT NULL CHECK (estado IN ('aprobado','rechazado')),
     ambiente         TEXT    NOT NULL CHECK (ambiente IN ('homologacion','produccion')),
@@ -690,7 +706,15 @@ CREATE TABLE comprobante (
         (estado = 'aprobado'  AND numero IS NOT NULL AND cae IS NOT NULL AND cae_vencimiento IS NOT NULL) OR
         (estado = 'rechazado' AND numero IS NULL     AND cae IS NULL     AND cae_vencimiento IS NULL)),
     -- Una NC dice qué factura anula, y una factura no anula nada.
-    CONSTRAINT ck_comprobante_nc CHECK ((cbte_tipo IN (3, 8, 13)) = (asociado_id IS NOT NULL))
+    CONSTRAINT ck_comprobante_nc CHECK ((cbte_tipo IN (3, 8, 13)) = (asociado_id IS NOT NULL)),
+    -- Servicios lleva el período del servicio y productos no.
+    CONSTRAINT ck_comprobante_servicio CHECK ((concepto = 2) = (serv_desde IS NOT NULL) AND (serv_desde IS NULL) = (serv_hasta IS NULL)),
+    -- De un pago (con su mes, depto y propietario) o libre (sin ellos, a un propietario o a un tercero, con descripción).
+    CONSTRAINT ck_comprobante_origen CHECK (
+        (movimiento_id IS NOT NULL AND periodo_id IS NOT NULL AND depto_id IS NOT NULL AND propietario_id IS NOT NULL
+            AND tercero_id IS NULL AND descripcion IS NULL AND concepto = 2) OR
+        (movimiento_id IS NULL AND periodo_id IS NULL AND depto_id IS NULL
+            AND (propietario_id IS NULL) <> (tercero_id IS NULL) AND descripcion IS NOT NULL AND trim(descripcion) <> ''))
 ) STRICT;
 CREATE INDEX ix_cbte_periodo_depto ON comprobante(periodo_id, depto_id);
 CREATE INDEX ix_cbte_movimiento ON comprobante(movimiento_id);
