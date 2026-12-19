@@ -135,7 +135,7 @@ export function FormFacturaLibre({ abierto, alCerrar }: { abierto: boolean; alCe
 
   return (
     <Modal open={abierto} title="Nueva factura" okText={revisar ? 'Ya lo revisé: emitir igual' : 'Emitir'} cancelText="Cancelar"
-      onOk={emitir} onCancel={() => alCerrar(false)} width={560} confirmLoading={emitiendo} destroyOnHidden mask={{ closable: false }}>
+      onOk={emitir} onCancel={() => alCerrar(false)} width={760} confirmLoading={emitiendo} destroyOnHidden mask={{ closable: false }}>
       <Form form={form} layout="vertical" onValuesChange={(c) => {
         // El 'Ya lo revisé' es del aviso de ese emisor: con otro, se vuelve a preguntar (plan 096).
         if ('emisor_id' in c) { setRevisar(false); setError(undefined); }
