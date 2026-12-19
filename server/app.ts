@@ -25,7 +25,7 @@ import { borrarEmisor, cargarCertificado, crearEmisor, editarEmisor, listarEmiso
 import { ErrorArca } from './arca.ts';
 import { desvincular, importarMisComprobantes, listarMisComprobantes, vincular } from './misComprobantes.ts';
 import { crearTercero, editarTercero, listarTerceros } from './terceros.ts';
-import { aFacturar, datosComprobante, detalleComprobante, emitir, ErrorRevisar, facturaVigente, listarComprobantes, notaCredito, propuesta } from './facturacion.ts';
+import { aFacturar, datosComprobante, detalleComprobante, emitir, emitirLibre, ErrorRevisar, facturaVigente, listarComprobantes, notaCredito, propuesta } from './facturacion.ts';
 import { datosDePago, datosFiscales, guardarDatosDePago, guardarDatosFiscales, guardarFiscalesDelExcel, padronDePropietario } from './propietarios.ts';
 import { rutasBackup, type Sistema } from './backup.ts';
 import { calcularAvisos } from './avisos.ts';
@@ -636,6 +636,8 @@ export function crearApp(db: DatabaseSync, version: string, opciones: { credenci
     }
   };
   app.post('/api/pagos/:id/factura', (req, res) => conArca(res, () => emitir(db, claves, Number(req.params.id), req.body, fetchArca)));
+  // Factura libre (plan 095): a un tercero o a un propietario, sin pago.
+  app.post('/api/facturas/libre', (req, res) => conArca(res, () => emitirLibre(db, claves, req.body, fetchArca)));
   // Facturar en lote (plan 082): qué pagos del mes entran; la UI los emite de a uno con la ruta de arriba.
   app.get('/api/facturas/a-facturar', (req, res) => intentar(res, () => aFacturar(db, String(req.query.mes ?? ''), Number(req.query.emisor))));
   // Pantalla Comprobantes: los de homologación solo con la app sin instalar.

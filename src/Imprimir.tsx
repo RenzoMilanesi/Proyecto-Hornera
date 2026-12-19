@@ -77,10 +77,12 @@ function Comprobante({ c }: { c: DatosComprobante }) {
             {c.emisor.inicio_actividades && <div><span className="etiqueta">Inicio de actividades:</span> {fecha(c.emisor.inicio_actividades)}</div>}
           </div>
         </div>
+        {c.servDesde && c.servHasta && (  // productos (factura libre) no lleva período ni vencimiento
         <div className="cbte-seccion fila">
           <span><span className="etiqueta">Período facturado desde:</span> {fecha(c.servDesde)} <span className="etiqueta">hasta:</span> {fecha(c.servHasta)}</span>
           <span><span className="etiqueta">Fecha de vto. para el pago:</span> {fecha(c.fecha)}</span>
         </div>
+        )}
         <div className="cbte-seccion">
           <div><span className="etiqueta">{c.receptor.doc_tipo === 80 ? 'CUIT' : 'DNI'}:</span> {c.receptor.doc_nro} · <span className="etiqueta">Apellido y nombre / Razón social:</span> <b>{c.receptor.razon_social}</b></div>
           <div><span className="etiqueta">Condición frente al IVA:</span> {CONDICION[c.receptor.condicion_iva]}{c.receptor.domicilio && <> · <span className="etiqueta">Domicilio:</span> {c.receptor.domicilio}</>}</div>

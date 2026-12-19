@@ -10,6 +10,8 @@ import { hoyLocal, type Fetch } from './cotizacion.ts';
 import { listarTransferencias } from './liquidacion/pagos.ts';
 import { propuesta } from './facturacion.ts';
 import { hojaDepto } from './liquidacion/hoja.ts';
+import { listarAuditoria } from './auditoria.ts';
+import { calcularAvisos } from './avisos.ts';
 
 const json = { 'Content-Type': 'application/json' };
 const restarDias = (dias: number) => new Date(Date.parse(`${hoyLocal()}T00:00:00Z`) - dias * 86_400_000).toISOString().slice(0, 10);
@@ -430,4 +432,152 @@ test('comprobantes: sin desarrollo no se ven los de homologación; mes inválido
     assert.doesNotMatch(JSON.stringify(d), /TK|SG/);
     assert.equal((await llamar('GET', 'comprobantes/99/detalle')).status, 400);
   }, fetchArca);
+});
+
+// ---- Factura libre (plan 095): a un tercero o a un propietario, sin pago.
+
+const TERCERO = { razon_social: 'Empresa Ficticia SA', doc_tipo: 80, doc_nro: '30712345671', condicion_iva: 'consumidor_final' };
+const libre = (cambio: object = {}) => ({ emisor_id: 1, receptor: { tercero_id: 1 }, descripcion: 'Limpieza extra', importe: 50000,
+  concepto: 2, fecha: hoyLocal(), serv_desde: restarDias(5), serv_hasta: hoyLocal(), ...cambio });
+const cuantos = (db: DatabaseSync) => (db.prepare('SELECT count(*) n FROM comprobante').get() as { n: number }).n;
+
+test('factura libre: a un tercero (servicios) y a un propietario (productos), en Comprobantes, el PDF y lo facturado', async () => {
+  const falso = arcaFalso();
+  const db = await conApi(async (llamar, db) => {
+    assert.equal((await llamar('POST', 'terceros', TERCERO)).status, 200);
+    const a = await llamar('POST', 'facturas/libre', libre({ descripcion: '  Limpieza extra  ' }));
+    assert.equal(a.status, 200, a.body.error);
+    assert.deepEqual([a.body.numero, a.body.fecha], [8, hoyLocal()]);
+    const b = await llamar('POST', 'facturas/libre', libre({ receptor: { propietario_id: 1 }, descripcion: 'Venta de blanquería', concepto: 1,
+      fecha: restarDias(4), serv_desde: undefined, serv_hasta: undefined }));
+    assert.equal(b.status, 200, b.body.error);
+    assert.deepEqual([b.body.numero, b.body.fecha], [9, restarDias(4)]);
+
+    const filas = db.prepare(`SELECT movimiento_id, periodo_id, tercero_id, propietario_id, concepto, serv_desde, descripcion, json_extract(receptor_json, '$.razon_social') AS r
+        FROM comprobante ORDER BY id`).all().map((x) => ({ ...x }));
+    assert.deepEqual(filas, [
+      { movimiento_id: null, periodo_id: null, tercero_id: 1, propietario_id: null, concepto: 2, serv_desde: restarDias(5), descripcion: 'Limpieza extra', r: 'Empresa Ficticia SA' },
+      { movimiento_id: null, periodo_id: null, tercero_id: null, propietario_id: 1, concepto: 1, serv_desde: null, descripcion: 'Venta de blanquería', r: 'PROPIETARIO UNO' },
+    ]);
+
+    // Comprobantes: libres, sin depto, con la NC a mano; el PDF dice lo facturado.
+    const { filas: lista } = (await llamar('GET', `comprobantes?mes=${hoyLocal().slice(0, 7)}`)).body;
+    const de = (n: number) => lista.find((f: any) => f.numero_n === n);
+    assert.deepEqual([de(8).libre, de(8).codigo, de(8).propietario, de(8).descripcion, de(8).nc_disponible, de(8).nc_pendiente, de(8).moneda],
+      [true, null, 'Empresa Ficticia SA', 'Limpieza extra', true, false, 'ARS']);
+    const pdf = (await llamar('GET', `comprobantes/${b.body.id}`)).body;
+    assert.deepEqual([pdf.detalle, pdf.servDesde, pdf.receptor.doc_nro], ['Venta de blanquería', null, '27222222228']);
+    assert.equal((await llamar('GET', `comprobantes/${a.body.id}/detalle`)).body.codigo, null);
+    // En producción suma a lo facturado del emisor (el tope del monotributo).
+    db.exec(`UPDATE comprobante SET ambiente = 'produccion'`);
+    assert.equal((await llamar('GET', 'emisores')).body[0].facturado_anio, 100000);
+  }, falso.fetchArca, true);
+  const [servicio, producto] = falso.pedidos;
+  assert.deepEqual(['Concepto', 'DocNro', 'CbteFch', 'FchServDesde', 'FchServHasta', 'FchVtoPago', 'ImpTotal'].map((t) => entre(servicio, t)),
+    ['2', '30712345671', arca(hoyLocal()), arca(restarDias(5)), arca(hoyLocal()), arca(hoyLocal()), '500.00']);
+  assert.deepEqual(['Concepto', 'DocNro', 'CbteFch'].map((t) => entre(producto, t)), ['1', '27222222228', arca(restarDias(4))]);
+  assert.doesNotMatch(producto, /FchServDesde|FchVtoPago/);
+  // La auditoría nombra la factura libre por su receptor.
+  const facturas = listarAuditoria(db, hoyLocal().slice(0, 7)).filter((f) => f.tipo === 'Factura');
+  assert.deepEqual(facturas.map((f) => f.referencia).sort(), ['Empresa Ficticia SA', 'PROPIETARIO UNO']);
+});
+
+test('factura libre: un dato mal no llega a ARCA ni deja rastro', async () => {
+  const falso = arcaFalso();
+  await conApi(async (llamar, db) => {
+    assert.equal((await llamar('POST', 'terceros', TERCERO)).status, 200);
+    db.exec(`INSERT INTO propietario(nombre) VALUES ('Sin Fiscal')`);
+    const mal = async (cambio: object, mensaje: RegExp) => {
+      const r = await llamar('POST', 'facturas/libre', libre(cambio));
+      assert.equal(r.status, 400, JSON.stringify(cambio));
+      assert.match(r.body.error, mensaje, JSON.stringify(cambio));
+    };
+    await mal({ importe: 0 }, /centavos enteros y positivos/);
+    await mal({ importe: 'x' }, /centavos enteros y positivos/);
+    await mal({ importe: 10.5 }, /centavos enteros y positivos/);
+    await mal({ descripcion: '   ' }, /Falta la descripción/);
+    await mal({ descripcion: 'x'.repeat(201) }, /hasta 200 caracteres/);
+    await mal({ concepto: 3 }, /Productos o Servicios/);
+    await mal({ fecha: '19/12/2026' }, /Fecha inválida/);
+    await mal({ fecha: '2026-02-30' }, /Fecha inválida/);
+    await mal({ fecha: restarDias(-1) }, /no fechas futuras/);
+    await mal({ fecha: restarDias(11) }, /hasta 10 días antes/);
+    await mal({ concepto: 1, fecha: restarDias(6) }, /productos con fecha de hasta 5 días/);
+    await mal({ serv_desde: undefined }, /va el período/);
+    await mal({ serv_desde: hoyLocal(), serv_hasta: restarDias(1) }, /termina antes de empezar/);
+    await mal({ receptor: null }, /Elegí a quién/);
+    await mal({ receptor: { tercero_id: 99 } }, /No existe ese tercero/);
+    await mal({ receptor: { propietario_id: 99 } }, /No existe el propietario/);
+    await mal({ receptor: { propietario_id: 2 } }, /Faltan datos fiscales de Sin Fiscal/);
+    db.exec('UPDATE emisor SET activo = 0');
+    await mal({}, /no está activo/);
+    assert.equal(cuantos(db), 0);
+  }, falso.fetchArca);
+  assert.equal(falso.pedidos.length, 0);
+});
+
+test('factura libre: una fecha anterior al último autorizado se avisa antes de pedir el CAE', async () => {
+  const falso = arcaFalso();
+  falso.estado.fechaUltimo = restarDias(1);
+  await conApi(async (llamar, db) => {
+    await llamar('POST', 'terceros', TERCERO);
+    const r = await llamar('POST', 'facturas/libre', libre({ fecha: restarDias(3) }));
+    assert.equal(r.status, 400);
+    assert.match(r.body.error, new RegExp(`ARCA ya tiene un comprobante del ${restarDias(1).split('-').reverse().join('/')}`));
+    assert.equal(cuantos(db), 0);
+    // El mismo día del último sí sale, con esa fecha.
+    assert.equal((await llamar('POST', 'facturas/libre', libre({ fecha: restarDias(1) }))).body.fecha, restarDias(1));
+  }, falso.fetchArca);
+  assert.equal(falso.pedidos.length, 1);
+});
+
+test('factura libre: el rechazo de ARCA queda guardado pero no pendiente en Comprobantes ni en los avisos', async () => {
+  const falso = arcaFalso();
+  falso.estado.cae = 'rechazo';
+  const db = await conApi(async (llamar) => {
+    await llamar('POST', 'terceros', TERCERO);
+    const r = await llamar('POST', 'facturas/libre', libre());
+    assert.equal(r.status, 400);
+    assert.match(r.body.error, /ARCA rechazó la factura/);
+    assert.deepEqual((await llamar('GET', `comprobantes?mes=${hoyLocal().slice(0, 7)}`)).body.filas, []);
+  }, falso.fetchArca, true);
+  assert.equal((db.prepare(`SELECT estado FROM comprobante`).get() as { estado: string }).estado, 'rechazado');
+  assert.doesNotMatch(JSON.stringify(calcularAvisos(db, { pc: 'PC-1', local: false, desarrollo: true }).problemas), /factura/i);
+});
+
+test('factura libre: un timeout pide revisar la próxima libre del emisor, no la factura de un pago', async () => {
+  const falso = arcaFalso();
+  falso.estado.cae = 'timeout';
+  await conApi(async (llamar) => {
+    await llamar('POST', 'terceros', TERCERO);
+    assert.equal((await llamar('POST', 'facturas/libre', libre())).status, 502);
+    falso.estado.cae = 'ok';
+    falso.estado.ultimo = 8;  // ARCA sí la había autorizado
+    const p = await pagar(llamar, 1000000);
+    assert.equal((await llamar('POST', `pagos/${p}/factura`, { emisor_id: 1, importe: 100000 })).body.numero, 9);
+    const r = await llamar('POST', 'facturas/libre', libre());
+    assert.equal(r.status, 409);
+    assert.match(r.body.error, /n\.º 00003-00000008: revisalo/);
+    assert.equal((await llamar('POST', 'facturas/libre', libre({ revisado: true }))).body.numero, 10);
+  }, falso.fetchArca);
+});
+
+test('factura libre: la NC la anula entera cuando se quiera, con su concepto y receptor', async () => {
+  const falso = arcaFalso();
+  const db = await conApi(async (llamar) => {
+    await llamar('POST', 'terceros', TERCERO);
+    const { body: fac } = await llamar('POST', 'facturas/libre', libre({ concepto: 1, serv_desde: undefined, serv_hasta: undefined }));
+    // Editar el tercero después no cambia lo emitido.
+    assert.equal((await llamar('PUT', 'terceros/1', { ...TERCERO, razon_social: 'Empresa Renombrada SA' })).status, 200);
+    const nc = await llamar('POST', `comprobantes/${fac.id}/nota-credito`, {});
+    assert.equal(nc.status, 200, nc.body.error);
+    assert.equal(nc.body.cbteTipo, 13);
+    const { filas } = (await llamar('GET', `comprobantes?mes=${hoyLocal().slice(0, 7)}`)).body;
+    assert.deepEqual(filas.map((f: any) => [f.tipo, f.nc_disponible, f.anulada_por !== null]), [['FACTURA C', false, true], ['NOTA DE CRÉDITO C', false, false]]);
+    assert.match((await llamar('POST', `comprobantes/${fac.id}/nota-credito`, {})).body.error, /ya tiene su nota de crédito/);
+  }, falso.fetchArca, true);
+  const nc = db.prepare(`SELECT tercero_id, concepto, serv_desde, descripcion, importe, json_extract(receptor_json, '$.razon_social') AS r FROM comprobante WHERE cbte_tipo = 13`).get();
+  assert.deepEqual({ ...nc }, { tercero_id: 1, concepto: 1, serv_desde: null, descripcion: 'Limpieza extra', importe: 50000, r: 'Empresa Ficticia SA' });
+  assert.equal(entre(falso.pedidos[1], 'Concepto'), '1');
+  assert.doesNotMatch(falso.pedidos[1], /FchServDesde/);
 });

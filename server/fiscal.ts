@@ -124,7 +124,7 @@ export function dniDeCuit(cuit: unknown): string | null {
 // que es lo único que emite Hornera (en productos son 5).
 const DIAS_TOLERANCIA = 10;
 
-const restarDias = (iso: string, dias: number) => {
+export const restarDias = (iso: string, dias: number) => {
   const d = new Date(`${iso}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() - dias);
   return d.toISOString().slice(0, 10);

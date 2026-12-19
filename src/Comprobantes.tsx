@@ -65,8 +65,8 @@ export function Comprobantes() {
     {
       title: '', key: 'acciones', ...derecha, render: (_: unknown, f) => (
         <Space size="small">
-          {f.nc_pendiente && <Button size="small" onClick={() => setNc({ factura: { id: f.id, punto_venta: f.punto_venta, numero: f.numero_n!, importe: f.importe, ambiente: f.ambiente, emisor: f.emisor }, codigo: f.codigo })}>Emitir nota de crédito</Button>}
-          {f.estado === 'rechazado' && !f.es_nc && <Button size="small" onClick={() => setFacturando({ pagoId: f.movimiento_id, codigo: f.codigo, moneda: f.moneda })}>Reintentar</Button>}
+          {f.nc_pendiente && <Button size="small" onClick={() => setNc({ factura: { id: f.id, punto_venta: f.punto_venta, numero: f.numero_n!, importe: f.importe, ambiente: f.ambiente, emisor: f.emisor }, codigo: f.codigo ?? f.propietario })}>Emitir nota de crédito</Button>}
+          {f.estado === 'rechazado' && !f.es_nc && <Button size="small" onClick={() => setFacturando({ pagoId: f.movimiento_id!, codigo: f.codigo!, moneda: f.moneda })}>Reintentar</Button>}
           {f.estado === 'aprobado' && <Button size="small" onClick={async () => setError(await descargarPdfComprobante(f.id))}>PDF</Button>}
           <Button size="small" onClick={() => verDetalle(f.id)}>Ver detalle</Button>
         </Space>
